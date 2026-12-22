@@ -31,15 +31,39 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
 
+  # Due job separati: GitHub risolve tutte le action del job prima di valutare gli "if",
+  # e upload-artifact@v3 (l'unica supportata da Forgejo) su GitHub e' bloccata.
   exe:
     needs: test
+    if: ${{ !(github.server_url == 'https://github.com') }}
     # Runner Windows con label "windows" (host mode, con Git Bash e Python 3.11 già installato)
-    # Forgejo: label "windows"; GitHub: windows-latest
-    runs-on: ${{ github.server_url == 'https://github.com' && 'windows-latest' || 'windows' }}
+    runs-on: windows
+    steps:
+      - uses: actions/checkout@v4
+      - run: python --version
+      - run: python -m pip install -r requirements.txt pyinstaller
+      - run: python -m PyInstaller --clean --noconfirm IntrinsicsCalibrator.spec
+      - name: Smoke test (l'exe deve restare avviato)
+        shell: powershell
+        run: |
+          $p = Start-Process -FilePath .\dist\IntrinsicsCalibrator.exe -PassThru
+          Start-Sleep -Seconds 10
+          if ($p.HasExited) { Write-Host "L'exe e' terminato subito (exit code $($p.ExitCode))"; exit 1 }
+          Stop-Process -Id $p.Id -Force
+      - uses: actions/upload-artifact@v3
+        with:
+          name: IntrinsicsCalibrator-windows
+          path: dist/IntrinsicsCalibrator.exe
+          # Gli artifact scadono da soli dopo 3 giorni
+          retention-days: 3
+
+  exe-github:
+    needs: test
+    if: ${{ github.server_url == 'https://github.com' }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        if: ${{ github.server_url == 'https://github.com' }}
         with:
           python-version: "3.11"
       - run: python --version
@@ -52,16 +76,7 @@ jobs:
           Start-Sleep -Seconds 10
           if ($p.HasExited) { Write-Host "L'exe e' terminato subito (exit code $($p.ExitCode))"; exit 1 }
           Stop-Process -Id $p.Id -Force
-      # Forgejo supporta solo upload-artifact@v3, GitHub solo la v4
-      - uses: actions/upload-artifact@v3
-        if: ${{ !(github.server_url == 'https://github.com') }}
-        with:
-          name: IntrinsicsCalibrator-windows
-          path: dist/IntrinsicsCalibrator.exe
-          # Gli artifact scadono da soli dopo 3 giorni
-          retention-days: 3
       - uses: actions/upload-artifact@v4
-        if: ${{ github.server_url == 'https://github.com' }}
         with:
           name: IntrinsicsCalibrator-windows
           path: dist/IntrinsicsCalibrator.exe
