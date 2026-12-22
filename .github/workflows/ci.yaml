@@ -60,7 +60,8 @@ jobs:
   exe-github:
     needs: test
     if: ${{ github.server_url == 'https://github.com' }}
-    runs-on: windows-latest
+    # Su Forgejo il job viene saltato dall'if, ma serve una label esistente: altrimenti resta in pending
+    runs-on: ${{ github.server_url == 'https://github.com' && 'windows-latest' || 'windows' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
