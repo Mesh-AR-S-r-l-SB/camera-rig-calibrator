@@ -12,6 +12,7 @@ storage: {
     class: contract
     +cameras: "Mapping[str, Camera]"
     "+put(name, camera, old)": None
+    "+put_extrinsics(extrinsics)": None
     "+remove(name)": None
     "+export(path)": None
   }
@@ -29,17 +30,12 @@ storage: {
     +error: "str | None"
     +is_calibrated: bool
     +source_changed: bool
+    +has_valid_intrinsics: bool
     +status: str
     +status_detail: str
     "+with_setup(source, resolution)": Camera
     "+with_intrinsics(calib, alpha)": Camera
-  }
-  Extrinsics: {
-    tooltip: "Pose of a camera in the rig"
-    shape: class
-    class: data
-    +rms: "float | None"
-    +extra: dict
+    "+with_extrinsics(extrinsics)": Camera
   }
   Settings: {
     tooltip: "Target, options and language, with their defaults; saved in calibrator.yaml"
@@ -71,6 +67,17 @@ storage: {
 
 models: {
   tooltip: "Data shared by all the parts, without dependencies"
+  Extrinsics: {
+    tooltip: "Pose of a camera in the frame of the reference camera"
+    shape: class
+    class: data
+    +rms: "float | None"
+    +rotation: "ndarray | None"
+    +translation: "ndarray | None"
+    +views: int
+    +rejected: int
+    +extra: dict
+  }
   Intrinsics: {
     tooltip: "Calibration of a camera, able to remove its distortion"
     shape: class
@@ -137,7 +144,7 @@ storage.RigStore <-> storage.Camera: cameras {
 }
 storage.RigStore -> storage.files: write
 storage.Settings -> storage.files: write
-storage.Camera <-> storage.Extrinsics: extrinsics {
+storage.Camera <-> models.Extrinsics: extrinsics {
   class: needs
   target-arrowhead: 0..1
 }

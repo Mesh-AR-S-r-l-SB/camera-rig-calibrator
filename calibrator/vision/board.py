@@ -44,6 +44,18 @@ class Board:
         if self.pattern == Pattern.CHARUCO:
             self.cv_charuco()  # the dictionary must have enough markers
 
+    @property
+    def has_orientation(self) -> bool:
+        """False if the target looks the same after half a turn.
+
+        Two cameras could then number its points from opposite corners.
+        """
+        if self.pattern == Pattern.CHESSBOARD:
+            return (self.cols + self.rows) % 2 == 1
+        if self.pattern == Pattern.ACIRCLES:
+            return self.rows % 2 == 1
+        return self.pattern == Pattern.CHARUCO
+
     def object_points(self) -> np.ndarray:
         """3D points (N,3) of the target in its own reference frame (z=0)."""
         if self.pattern == Pattern.CHARUCO:
@@ -101,7 +113,24 @@ class Board:
         win = int(np.clip(spacing / 2 - 1, 2, 11))
         cv2.cornerSubPix(gray, corners, (win, win), (-1, -1),
                          (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 40, 0.001))
-        return Detection(self, corners.astype(np.float32), self._all_ids())
+        return Detection(self, self._from_dark_corner(corners, gray), self._all_ids())
+
+    def _from_dark_corner(self, corners: np.ndarray, gray: np.ndarray) -> np.ndarray:
+        """The corners of a chessboard, starting from where the first inner square is dark.
+
+        OpenCV starts from a different one according to how the target is turned in the image.
+        """
+        grid = corners.reshape(self.rows, self.cols, 2)
+        along_row, along_col = grid[0, -1] - grid[0, 0], grid[-1, 0] - grid[0, 0]
+        if along_row[0] * along_col[1] - along_row[1] * along_col[0] < 0:
+            grid = grid[:, ::-1]  # numbered as if seen from behind
+        centres = (grid[:-1, :-1] + grid[1:, :-1] + grid[:-1, 1:] + grid[1:, 1:]) / 4
+        x, y = np.round(centres).astype(int).reshape(-1, 2).T
+        values = gray[np.clip(y, 0, gray.shape[0] - 1), np.clip(x, 0, gray.shape[1] - 1)]
+        dark = np.indices(centres.shape[:2]).sum(axis=0).ravel() % 2 == 0
+        if values[dark].mean() > values[~dark].mean():
+            grid = grid[::-1, ::-1]
+        return grid.reshape(-1, 1, 2).astype(np.float32)
 
     def _circles(self, gray):
         flags = (cv2.CALIB_CB_ASYMMETRIC_GRID if self.pattern == Pattern.ACIRCLES

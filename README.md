@@ -5,7 +5,8 @@
 [![license](https://img.shields.io/github/license/Mesh-AR-S-r-l-SB/intrinsic-calibrator)](LICENSE)
 ![python](https://img.shields.io/badge/python-3.11-blue)
 
-Graphical tool (PySide6 + OpenCV) for camera intrinsic calibration, modelled on ROS `camera_calibration`.
+Graphical tool (PySide6 + OpenCV) for camera intrinsic calibration, modelled on ROS `camera_calibration`, and for
+the extrinsic calibration of a rig of cameras.
 The interface is available in English and Italian.
 
 ## Download
@@ -30,6 +31,7 @@ py -3.11 -m venv .venv
 2. Set the *Target* type and its real dimensions (*SVG…* creates one to print).
 3. Move the target until the 4 bars **X, Y, Size, Skew** are full; samples are captured automatically.
 4. Check the result and press **SAVE**.
+5. With two or more calibrated cameras, *Calibrate* finds their poses: hold the target still where several cameras see it, until each has 10 views, then press **SAVE**.
 
 Cameras and calibrations are stored in `%LOCALAPPDATA%\Mesh AR\cameras.yaml`, in the ROS `camera_info` format.
 
@@ -53,9 +55,10 @@ They run `dist\IntrinsicsCalibrator.exe` (or the file in `IC_EXE`) through the w
 | In `calibrator/` | Content |
 |---|---|
 | `app.py` | start of the application and choice of the language |
-| `ui/` | main window, rig page, calibration page and their widgets |
+| `ui/` | main window, rig page, calibration pages and their widgets |
 | `session.py` | calibration of one camera, from the first frame to saving, without interface code |
-| `vision/` | targets and detection, image sources, intrinsic calibration |
+| `extrinsics_session.py` | extrinsic calibration of the rig, from the shared views to saving, without interface code |
+| `vision/` | targets and detection, image sources, intrinsic and extrinsic calibration |
 | `storage/` | camera file, saved parameters, ROS `camera_info` format |
 | `models.py` | data shared by all the parts: intrinsics, target patterns, distortion models |
 | `resources.py` | application identity and bundled files |

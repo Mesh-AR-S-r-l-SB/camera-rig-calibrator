@@ -81,6 +81,12 @@ class SampleDB:
         self._params.append(params)
         return True
 
+    def tint(self, image: np.ndarray):
+        """Colours in green, on an image of the camera, the areas where views were taken."""
+        if self.image_size == (image.shape[1], image.shape[0]):
+            covered = self.coverage > 0
+            image[covered] = (0.75 * image[covered] + 0.25 * np.array((0, 200, 0))).astype(np.uint8)
+
     def progress(self) -> dict[str, float]:
         """How much of each parameter the views cover, from 0 to 1, by its English name."""
         if not self._params:

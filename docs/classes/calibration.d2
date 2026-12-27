@@ -20,8 +20,8 @@ ui: {
     shape: class
     class: plain
     +changed: "Signal(str)"
-    +export_requested: Signal
     +message: "Signal(str)"
+    "+reload()": None
   }
   IntrinsicsView: {
     tooltip: "Shows errors, camera matrix and distortion coefficients"
@@ -86,6 +86,12 @@ session: {
     "+invalidate()": None
     "+next_job()": "Callable | None"
     "+accept(job, calib)": bool
+  }
+  session_funcs: "session «module»" {
+    tooltip: "Target described by the settings"
+    shape: class
+    class: plain
+    "+configured_board(settings)": Board
   }
 }
 
@@ -156,10 +162,6 @@ ui.CalibrationPage <-> session.CalibrationSession: session {
   class: needs
   target-arrowhead: 1
 }
-ui.CaptureWorker <-> session.CalibrationSession: _session {
-  class: needs
-  target-arrowhead: 1
-}
 ui.SetupPanel <-> storage.Settings: settings {
   class: needs
   target-arrowhead: 1
@@ -188,3 +190,6 @@ session.CalibrationSession -> vision.CameraSource: {
   class: creates
 }
 session.CalibrationSession -> vision.intrinsics_funcs: calibrate
+session.session_funcs -> vision.Board: {
+  class: creates
+}

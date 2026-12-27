@@ -19,6 +19,12 @@ from .vision.intrinsics import SampleDB, calibrate
 from .vision.sources import CameraSource
 
 
+def configured_board(settings: Settings) -> Board:
+    """The target in the settings; ValueError if it is not a possible one."""
+    return Board(settings.pattern, settings.cols, settings.rows, settings.square_mm / 1000,
+                 settings.marker_mm / 1000, settings.dictionary)
+
+
 class CalibrationSession:
     """What has been collected and computed for a camera since its calibration was opened."""
 
@@ -75,7 +81,7 @@ class CalibrationSession:
         Returns whether it changed, and why the target is invalid ("" if it is not).
         """
         try:
-            board, error = self._configured_board(), ""
+            board, error = configured_board(self.settings), ""
         except Exception as exc:  # noqa: BLE001 - shown to the user
             board, error = None, str(exc)
         if board == self.board:
@@ -86,12 +92,7 @@ class CalibrationSession:
 
     def target_svg(self) -> str:
         """The target in the settings, to be printed; ValueError if it is not a possible one."""
-        return self._configured_board().svg()
-
-    def _configured_board(self) -> Board:
-        s = self.settings
-        return Board(s.pattern, s.cols, s.rows, s.square_mm / 1000, s.marker_mm / 1000,
-                     s.dictionary)
+        return configured_board(self.settings).svg()
 
     # ------------------------------------- Capture (also from another thread)
     def open_source(self) -> CameraSource:
@@ -141,13 +142,10 @@ class CalibrationSession:
     def render(self, image: np.ndarray, det: Detection | None) -> np.ndarray:
         """The image to show: covered areas in green, target found, distortion removed."""
         view = image.copy()
-        size = image.shape[1], image.shape[0]
-        if size == self.db.image_size:
-            covered = self.db.coverage > 0
-            view[covered] = (0.75 * view[covered] + 0.25 * np.array((0, 200, 0))).astype(np.uint8)
+        self.db.tint(view)
         if det is not None:
             det.draw(view)
-        if self._maps and size == self.calib.image_size:
+        if self._maps and image.shape[1::-1] == self.calib.image_size:
             view = cv2.remap(view, *self._maps, cv2.INTER_LINEAR)
         return view
 

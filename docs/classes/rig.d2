@@ -39,7 +39,7 @@ app: {
 ui: {
   tooltip: "Qt interface: windows, widgets and the threads that keep it responsive"
   MainWindow: {
-    tooltip: "Switches between the rig page and the calibration page; holds the status bar"
+    tooltip: "Switches between the rig page and the calibration pages; holds the status bar"
     shape: class
     class: entry
     +language_requested: "Signal(str)"
@@ -50,6 +50,7 @@ ui: {
     shape: class
     class: plain
     +calibrate_requested: "Signal(str)"
+    +extrinsics_requested: Signal
     +language_requested: "Signal(str)"
     +about_requested: Signal
     "+reload(select)": None
@@ -86,6 +87,11 @@ ui: {
     "+flag(code)": QIcon
     "+company_logo(height)": QLabel
   }
+  ExtrinsicsPage: {
+    tooltip: "Live preview of all the cameras: shows views and poses, leaves the rest to the session"
+    shape: class
+    class: plain
+  }
   CalibrationPage: {
     tooltip: "Live preview of one camera: shows progress and result, leaves the rest to the session"
     shape: class
@@ -109,6 +115,11 @@ storage: {
 
 session: {
   tooltip: "Calibration in progress, without interface code"
+  ExtrinsicsSession: {
+    tooltip: "Everything the interface needs to calibrate the rig"
+    shape: class
+    class: contract
+  }
   CalibrationSession: {
     tooltip: "Everything the interface needs to calibrate a camera"
     shape: class
@@ -154,5 +165,12 @@ ui.RigPage -> ui.CameraDialog: {
   class: creates
 }
 ui.RigPage -> ui.RowDelegate: {
+  class: creates
+}
+ui.MainWindow <-> ui.ExtrinsicsPage: extrinsics_page {
+  class: owns
+  target-arrowhead: 1
+}
+app.Application -> session.ExtrinsicsSession: {
   class: creates
 }

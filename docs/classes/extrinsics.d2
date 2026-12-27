@@ -1,0 +1,214 @@
+# Extrinsic calibration of the rig. Boxes without members are detailed in another diagram.
+...@styles
+...@legend
+
+direction: down
+
+ui: {
+  tooltip: "Qt interface: windows, widgets and the threads that keep it responsive"
+  ExtrinsicsPage: {
+    tooltip: "Live preview of all the cameras: shows views and poses, leaves the rest to the session"
+    shape: class
+    class: plain
+    +left: Signal
+    +message: "Signal(str)"
+    "+open()": None
+    "+shutdown()": bool
+  }
+  CameraTile: {
+    tooltip: "Live image of one camera of the rig, with the thread that reads it"
+    shape: class
+    class: internal
+    +name: str
+    +frame_ready: "Signal(name, image, Detection)"
+    +closed: "Signal(str)"
+    "+start()": None
+    "+request_stop()": None
+    "+wait()": None
+  }
+  SetupPanel: {
+    tooltip: "Edits the description of the printed target and the calibration options"
+    shape: class
+    class: plain
+  }
+  VideoLabel: {
+    tooltip: "Shows the camera images, scaled to the window"
+    shape: class
+    class: plain
+  }
+  CaptureWorker: {
+    tooltip: "Thread that reads the camera and looks for the target, one image at a time"
+    shape: class
+    class: contract
+  }
+  CalibrationThread: {
+    tooltip: "Thread that runs the calibration prepared by the session"
+    shape: class
+    class: contract
+  }
+}
+
+session: {
+  tooltip: "Calibration in progress, without interface code"
+  ExtrinsicsSession: {
+    tooltip: "Everything the interface needs to calibrate the rig"
+    shape: class
+    class: contract
+    +views: "list[dict[str, Detection]]"
+    +poses: "dict[str, Extrinsics]"
+    +reference: str
+    +ready: bool
+    +missing: "list[str]"
+    +unsaved: bool
+    +job: "Callable | None"
+    "+open()": None
+    "+close()": None
+    "+reset()": None
+    "+save()": None
+    "+update_board()": "tuple[bool, str]"
+    "+target_svg()": str
+    "+set_reference(name)": None
+    "+open_source(name)": CameraSource
+    "+detect(image)": "Detection | None"
+    "+add(name, image, det, now)": "tuple[bool, str]"
+    "+forget(name)": None
+    "+view_count(name)": int
+    "+render(name, image, det)": ndarray
+    "+invalidate()": None
+    "+next_job()": "Callable | None"
+    "+accept(job, poses)": bool
+  }
+}
+
+vision: {
+  tooltip: "Computer vision, independent of files and interface"
+  extrinsics_funcs: "extrinsics «module»" {
+    tooltip: "Finds the poses of the cameras that share enough views of the target"
+    shape: class
+    class: plain
+    "+calibrate_rig(intrinsics, views, reference, reject)": "dict[str, Extrinsics]"
+    "+linked_cameras(views, reference)": "set[str]"
+  }
+  _Observation: {
+    tooltip: "The target seen by one camera in one view, with its possible poses"
+    shape: class
+    class: internal
+    +camera: str
+    +view: int
+    +points: ndarray
+    +pixels: ndarray
+    +candidates: "list[tuple]"
+    "+error(camera_from_target)": float
+  }
+  Board: {
+    tooltip: "A calibration target: finds itself in images and draws itself for printing"
+    shape: class
+    class: data
+  }
+  SampleDB: {
+    tooltip: "Collects views different enough from each other and measures how much they cover"
+    shape: class
+    class: contract
+  }
+  CameraSource: {
+    tooltip: "A webcam or a network stream"
+    shape: class
+    class: contract
+  }
+}
+
+storage: {
+  tooltip: "Files kept between runs, in the user's Mesh AR folder"
+  RigStore: {
+    tooltip: "Reads and writes cameras.yaml"
+    shape: class
+    class: contract
+  }
+  Settings: {
+    tooltip: "Target, options and language, with their defaults; saved in calibrator.yaml"
+    shape: class
+    class: data
+  }
+  Camera: {
+    tooltip: "One camera of the rig: setup, calibration and status"
+    shape: class
+    class: data
+  }
+}
+
+models: {
+  tooltip: "Data shared by all the parts, without dependencies"
+  Intrinsics: {
+    tooltip: "Calibration of a camera, able to remove its distortion"
+    shape: class
+    class: data
+  }
+  Extrinsics: {
+    tooltip: "Pose of a camera in the frame of the reference camera"
+    shape: class
+    class: data
+  }
+}
+
+ui.ExtrinsicsPage <-> session.ExtrinsicsSession: session {
+  class: needs
+  target-arrowhead: 1
+}
+ui.ExtrinsicsPage <-> ui.CameraTile: tiles {
+  class: owns
+  target-arrowhead: 0..*
+}
+ui.ExtrinsicsPage <-> ui.SetupPanel: setup {
+  class: owns
+  target-arrowhead: 1
+}
+ui.ExtrinsicsPage <-> ui.CalibrationThread: calib_thread {
+  class: needs
+  target-arrowhead: 0..1
+}
+ui.CameraTile <-> session.ExtrinsicsSession: session {
+  class: needs
+  target-arrowhead: 1
+}
+ui.CameraTile <-> ui.VideoLabel: video {
+  class: owns
+  target-arrowhead: 1
+}
+ui.CameraTile <-> ui.CaptureWorker: worker {
+  class: needs
+  target-arrowhead: 0..1
+}
+session.ExtrinsicsSession <-> storage.RigStore: store {
+  class: needs
+  target-arrowhead: 1
+}
+session.ExtrinsicsSession <-> storage.Settings: settings {
+  class: needs
+  target-arrowhead: 1
+}
+session.ExtrinsicsSession <-> storage.Camera: cameras {
+  class: needs
+  target-arrowhead: 0..*
+}
+session.ExtrinsicsSession <-> vision.Board: board {
+  class: owns
+  target-arrowhead: 0..1
+}
+session.ExtrinsicsSession <-> vision.SampleDB: samples {
+  class: owns
+  target-arrowhead: 0..*
+}
+session.ExtrinsicsSession -> vision.CameraSource: {
+  class: creates
+}
+session.ExtrinsicsSession -> vision.extrinsics_funcs: calibrate_rig
+vision.extrinsics_funcs -> vision._Observation: {
+  class: creates
+}
+vision.extrinsics_funcs -> models.Extrinsics: {
+  class: creates
+}
+vision._Observation <-> models.Intrinsics: calib {
+  class: needs
+  target-arrowhead: 1
+}

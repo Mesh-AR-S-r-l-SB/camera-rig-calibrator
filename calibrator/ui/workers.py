@@ -7,18 +7,17 @@ from collections.abc import Callable
 from PySide6 import QtCore
 
 from ..i18n import tr
-from ..models import Intrinsics
-from ..session import CalibrationSession
 
 
 class CaptureWorker(QtCore.QThread):
-    """Reads the camera of a session; waits for the GUI to finish with each image."""
+    """Reads a camera and looks for the target; waits for the GUI to finish with each image."""
     frame_ready = QtCore.Signal(object, object)  # image, detection or None
     ended = QtCore.Signal(str)
 
-    def __init__(self, session: CalibrationSession):
+    def __init__(self, open_source: Callable, detect: Callable):
         super().__init__()
-        self._session = session
+        self._open_source = open_source  # both run in this thread
+        self._detect = detect
         self._ack = threading.Event()
         self._stop = False
 
@@ -35,13 +34,13 @@ class CaptureWorker(QtCore.QThread):
         message = ""
         source = None
         try:
-            source = self._session.open_source()
+            source = self._open_source()
             while not self._stop:
                 image = source.read()
                 if image is None:
                     message = tr("Camera not available")
                     break
-                det = self._session.detect(image)
+                det = self._detect(image)
                 self._ack.clear()
                 self.frame_ready.emit(image, det)
                 while not self._ack.wait(0.05):
@@ -58,10 +57,10 @@ class CaptureWorker(QtCore.QThread):
 class CalibrationThread(QtCore.QThread):
     """Runs one calibration job off the interface."""
 
-    done = QtCore.Signal(object)  # Intrinsics
+    done = QtCore.Signal(object)  # what the job returns
     failed = QtCore.Signal(str)
 
-    def __init__(self, job: Callable[[], Intrinsics]):
+    def __init__(self, job: Callable):
         super().__init__()
         self.job = job
 

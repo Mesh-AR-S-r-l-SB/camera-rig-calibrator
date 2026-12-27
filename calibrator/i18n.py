@@ -51,6 +51,42 @@ IT = {
     "At least 3 views are needed": "Servono almeno 3 viste",
     "Calibration does not converge: collect more varied views":
         "La calibrazione non converge: raccogli viste più varie",
+    # vision/extrinsics.py, extrinsics_session.py
+    "“{name}” shares too few views with the other cameras":
+        "«{name}» ha troppo poche viste in comune con le altre camere",
+    "it looks the same upside down. Use a ChArUco, or a chessboard "
+    "with an even number of corners on one side and an odd one on the other":
+        "è uguale anche capovolto. Usa una ChArUco, o una scacchiera "
+        "con un numero pari di angoli su un lato e dispari sull'altro",
+    "“{name}” gives {new} images but was calibrated at {old}":
+        "«{name}» fornisce immagini {new} ma è stata calibrata a {old}",
+    "Target seen only by “{name}”: show it to at least two cameras":
+        "Target visto solo da «{name}»: mostralo ad almeno due camere",
+    "Target detected by {count} cameras - hold still":
+        "Target rilevato da {count} camere - tieni fermo",
+    "View {count} captured by {cameras} cameras": "Vista {count} acquisita da {cameras} camere",
+    # ui/extrinsics_page.py
+    "The poses are given in the frame of this camera":
+        "Le pose sono espresse nel sistema di riferimento di questa camera",
+    "Reference camera": "Camera di riferimento",
+    "Views": "Viste",
+    "RMS (px)": "RMS (px)",
+    "Distance (mm)": "Distanza (mm)",
+    "From the reference camera: check it with a ruler":
+        "Dalla camera di riferimento: verificala con un righello",
+    "Save to the rig file (once every linked camera has {count} views)":
+        "Salva nel file del rig (quando ogni camera collegata ha {count} viste)",
+    "Poses · {count} views": "Pose · {count} viste",
+    "Show the target to two or more cameras at a time":
+        "Mostra il target a due o più camere alla volta",
+    "{used} / {total} detections used": "{used} / {total} rilevamenti usati",
+    "Not linked yet: {names}": "Non ancora collegate: {names}",
+    "Leave without saving? The views collected will be lost.":
+        "Uscire senza salvare? Le viste raccolte andranno perse.",
+    "Cameras without a pose": "Camere senza posa",
+    "These cameras will have no extrinsics: {names}. Save anyway?":
+        "Queste camere non avranno estrinseci: {names}. Salvare comunque?",
+    "Extrinsics saved in the rig": "Estrinseci salvati nel rig",
     # vision/sources.py
     "Cannot open source {source}": "Impossibile aprire la sorgente {source}",
     # storage/rig.py
@@ -85,7 +121,8 @@ IT = {
     "Export…": "Esporta…",
     "Save a copy of the camera file": "Salva una copia del file delle camere",
     "Calibrate": "Calibra",
-    "Extrinsic calibration: not available yet": "Calibrazione degli estrinseci: non ancora disponibile",
+    "Extrinsic calibration: needs at least two cameras with valid intrinsics":
+        "Calibrazione degli estrinseci: servono almeno due camere con intrinseci validi",
     "About…": "Informazioni su…",
     "Language": "Lingua",
     "Double-click a camera to calibrate its intrinsics":

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 import cv2
@@ -94,3 +94,16 @@ class Intrinsics:
         return undistort(points.reshape(-1, 1, 2).astype(np.float64), self.K,
                          self.distortion_coefficients, R=np.eye(3),
                          P=self.new_camera_matrix()).reshape(-1, 2)
+
+
+@dataclass(frozen=True, eq=False)
+class Extrinsics:
+    """Pose of a camera in the frame of the reference camera of the rig."""
+
+    rms: float | None = None               # reprojection error, None if not known
+    rotation: np.ndarray | None = None     # 3x3, from the camera to the reference
+    translation: np.ndarray | None = None  # position of the camera, metres
+    # How a calibration just made went; not stored
+    views: int = 0                         # how many detections of the camera it was given
+    rejected: int = 0                      # how many of them it dropped
+    extra: dict = field(default_factory=dict)  # unknown keys of the file, rewritten as read

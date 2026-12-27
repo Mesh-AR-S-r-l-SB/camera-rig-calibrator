@@ -24,6 +24,7 @@ vision: {
     +square: float
     +marker: float
     +dictionary: ArucoDict
+    +has_orientation: bool
     "+object_points()": ndarray
     "+cv_charuco()": CharucoBoard
     "+detect(gray)": "Detection | None"
@@ -44,6 +45,7 @@ vision: {
     +image_size: "tuple | None"
     +coverage: "ndarray | None"
     "+add(det, size, filter_similar)": bool
+    "+tint(image)": None
     "+progress()": "dict[str, float]"
     "+clear()": None
   }

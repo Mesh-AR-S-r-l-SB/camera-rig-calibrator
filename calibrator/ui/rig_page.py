@@ -88,6 +88,7 @@ class RigPage(QtWidgets.QWidget):
     """List of the cameras, with the actions to manage them."""
 
     calibrate_requested = QtCore.Signal(str)
+    extrinsics_requested = QtCore.Signal()
     about_requested = QtCore.Signal()
     language_requested = QtCore.Signal(str)
 
@@ -126,10 +127,9 @@ class RigPage(QtWidgets.QWidget):
         self.remove_btn = button(tr("Remove"), self._remove)
         self.export_btn = button(tr("Export…"), self._export)
         self.export_btn.setToolTip(tr("Save a copy of the camera file"))
-        # TODO: extrinsic calibration of the rig
-        self.calibrate_btn = QtWidgets.QPushButton(tr("Calibrate"))
-        self.calibrate_btn.setToolTip(tr("Extrinsic calibration: not available yet"))
-        self.calibrate_btn.setEnabled(False)
+        self.calibrate_btn = button(tr("Calibrate"), self.extrinsics_requested.emit)
+        self.calibrate_btn.setToolTip(
+            tr("Extrinsic calibration: needs at least two cameras with valid intrinsics"))
         actions.addWidget(self.edit_btn)
         actions.addWidget(self.remove_btn)
         actions.addStretch(1)
@@ -186,6 +186,8 @@ class RigPage(QtWidgets.QWidget):
             self.table.item(row, 3).setToolTip(camera.status_detail)
             if name == select:
                 self.table.selectRow(row)
+        self.calibrate_btn.setEnabled(
+            sum(camera.has_valid_intrinsics for camera in cameras.values()) >= 2)
         self._update_buttons()
 
     def selected(self) -> str | None:

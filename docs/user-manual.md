@@ -1,12 +1,13 @@
 # Intrinsics Calibrator — user manual
 
-Intrinsics Calibrator measures the intrinsic parameters of your cameras (focal length, principal point and lens distortion) from live images of a printed target. The result is saved in the ROS `camera_info` format.
+Intrinsics Calibrator measures the intrinsic parameters of your cameras (focal length, principal point and lens distortion) from live images of a printed target. It also measures their extrinsic parameters: where the cameras of a rig are with respect to each other. The result is saved in the ROS `camera_info` format.
 
 - [Install and start](#install-and-start)
 - [Prepare the target](#prepare-the-target)
 - [The camera list](#the-camera-list)
 - [Calibrate a camera](#calibrate-a-camera)
 - [Judge the result](#judge-the-result)
+- [Calibrate the rig](#calibrate-the-rig)
 - [Calibration options](#calibration-options)
 - [Files](#files)
 - [Troubleshooting](#troubleshooting)
@@ -67,7 +68,7 @@ The application opens on the list of rig cameras.
 | *Edit…* | Changes name, source or resolution of the selected camera |
 | *Remove* | Deletes the selected camera **and its calibration**, after confirmation |
 | *Export…* | Saves a copy of the whole camera file |
-| *Calibrate* | Extrinsic calibration: not available yet |
+| *Calibrate* | Finds the poses of the cameras: see [Calibrate the rig](#calibrate-the-rig). Enabled with at least two cameras with valid intrinsics |
 
 A camera has:
 
@@ -82,10 +83,13 @@ The **Status** column tells what is missing:
 | Status | Meaning |
 |---|---|
 | To calibrate | The camera has no calibration |
-| Intrinsics · *n* px | Calibrated, with that RMS error |
+| Intrinsics · *n* px | Intrinsics calibrated, with that RMS error; no pose |
+| Calibrated · *n* px | Pose calibrated too, with that RMS error |
 | Needs recalibration | The source or the resolution was changed after the calibration |
 
 Renaming a camera keeps its calibration. If you change its **source** or resolution, the old calibration stays in the file but the camera is marked *Needs recalibration*; restoring the previous value makes it valid again.
+
+The pose of a camera is deleted when its source or resolution changes, or when its intrinsics are calibrated again.
 
 ## Calibrate a camera
 
@@ -138,6 +142,31 @@ The value of the slider **at the moment you press SAVE** sets the `projection_ma
 
 When you open a calibrated camera, the panel and the preview show the saved calibration, without linearity error and number of views. If the source was changed after the calibration, the saved one is not shown.
 
+## Calibrate the rig
+
+Finds position and orientation of every camera with respect to one of them, the **reference camera**. All the cameras need valid intrinsics first; the others are left out.
+
+Press *Calibrate* in the camera list: all the cameras open together.
+
+1. **Set the target.** It must not look the same upside down: use a ChArUco, a chessboard with an even number of inner corners on one side and an odd one on the other (as the default 9×6), or asymmetric circles with an odd number of rows. The real dimensions matter: they set the scale of the distances.
+2. **Choose the reference camera.** It can be changed at any time without losing the views.
+3. **Show the target to two or more cameras at once and hold it still.** A view is captured after one second. The cameras are not synchronised, so a target in motion would be seen in different places.
+4. **Repeat** in different positions, distances and tilts, until every camera has 10 views. The cameras need not all see the target together, but each must share at least 3 views with one already linked to the reference.
+5. **Check the result**, updated after every view. *Distance* is measured from the reference camera: compare it with a ruler. Hold the pointer on a row to read the position on the three axes.
+6. Press **SAVE**. If some cameras of the rig have no pose, you are asked to confirm.
+
+Saving replaces the poses of the whole rig: a camera left out loses the one it had, because it referred to a different calibration.
+
+| Message | What to do |
+|---|---|
+| Target seen only by “*name*” | Move it where another camera sees it too |
+| Target detected by *n* cameras - hold still | Do not move it for a second |
+| Not linked yet: *names* | Show the target to these cameras together with one that has a pose |
+
+An RMS above 1 px usually means wrong intrinsics, a bent target or a camera that moved. If a camera moves after the calibration, repeat it.
+
+With *Max movement* at 0 the target may move: do this only if the cameras are synchronised.
+
 ## Calibration options
 
 ### Distortion model
@@ -185,7 +214,13 @@ cameras:
     resolution: [1280, 720]
     rms: 0.21
     calibrated_at: '2026-12-27T10:00:00+01:00'
+    extrinsics:              # only after calibrating the rig
+      rotation_matrix: {rows: 3, cols: 3, data: [...]}
+      translation: [0.0, 0.0, 0.0]
+      rms: 0.25
 ```
+
+`extrinsics` is the pose of the camera in the frame of the reference camera, in metres: a point `X` in the frame of the camera is at `rotation_matrix · X + translation` in that of the reference. OpenCV functions such as `projectPoints` need the inverse. The reference camera has the identity matrix and a zero translation. The axes are the ones of OpenCV: x to the right, y down, z forward.
 
 A camera that has not been calibrated only has `source` and `resolution`. If the source is changed after a calibration, `calibrated_source` records the one it was made on: do not use that calibration for the new source. The calibration is valid **only at the resolution it was made at**, so calibrate at the resolution you will use.
 

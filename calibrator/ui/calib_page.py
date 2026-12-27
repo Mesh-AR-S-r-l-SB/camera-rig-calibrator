@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
 
 import numpy as np
 from PySide6 import QtCore, QtWidgets
@@ -34,9 +33,8 @@ class CalibrationPage(QtWidgets.QWidget):
         self.video = VideoLabel()
         side = QtWidgets.QVBoxLayout()
 
-        self.setup = SetupPanel(self.session.settings)
+        self.setup = SetupPanel(self.session)
         self.setup.changed.connect(self._setting_changed)
-        self.setup.export_requested.connect(self._export_target)
         self.setup.message.connect(self.message)
         side.addWidget(self.setup)
 
@@ -132,22 +130,10 @@ class CalibrationPage(QtWidgets.QWidget):
         if changed:
             self._show_session()
 
-    def _export_target(self):
-        """Saves the configured target as a file to print."""
-        try:
-            svg = self.session.target_svg()
-        except Exception as exc:  # noqa: BLE001
-            QtWidgets.QMessageBox.warning(self, tr("Invalid target"), str(exc))
-            return
-        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, tr("Save target"), "target.svg",
-                                                        "SVG (*.svg)")
-        if path:
-            Path(path).write_text(svg, encoding="utf-8")
-            self.message.emit(tr("Print at 100% (actual size) and check the side with a ruler"))
-
     # ---------------------------------------------------------- Navigation
     def open(self, name: str):
         """Starts the calibration of a camera of the rig."""
+        self.setup.reload()
         self.session.open(name)
         self.camera_label.setText(name)
         self.undistort.setChecked(True)
@@ -175,7 +161,7 @@ class CalibrationPage(QtWidgets.QWidget):
         self.retry_btn.hide()
         self.video.clear_frame()
         self.message.emit(tr("Opening the camera…"))
-        self.worker = CaptureWorker(self.session)
+        self.worker = CaptureWorker(self.session.open_source, self.session.detect)
         self.worker.frame_ready.connect(self._on_frame)
         self.worker.ended.connect(self._on_ended)
         self._apply_board()

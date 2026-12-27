@@ -1,24 +1,29 @@
 """Target and calibration options, remembered between runs."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6 import QtCore, QtWidgets
 
+from ..extrinsics_session import ExtrinsicsSession
 from ..i18n import tr
 from ..models import ArucoDict, Model, Pattern
-from ..storage.settings import Settings
+from ..session import CalibrationSession
 
 
 class SetupPanel(QtWidgets.QWidget):
     """Target description and calibration options."""
 
     changed = QtCore.Signal(str)  # key of the modified setting
-    export_requested = QtCore.Signal()  # printable target
     message = QtCore.Signal(str)  # for the status bar
 
-    def __init__(self, settings: Settings):
+    def __init__(self, session: CalibrationSession | ExtrinsicsSession, with_model: bool = True):
         super().__init__()
-        self.settings = settings
+        self.session = session
+        self.settings = session.settings
+        self._loading = False
         self._build_ui()
+        self.options.setRowVisible(self.model, with_model)
         self._load_settings()
         self._connect_settings()
 
@@ -44,7 +49,7 @@ class SetupPanel(QtWidgets.QWidget):
             self.dict_combo.addItem(dictionary, dictionary)
         gen = QtWidgets.QPushButton("SVG…")
         gen.setToolTip(tr("Generate a printable target (SVG)"))
-        gen.clicked.connect(self.export_requested)
+        gen.clicked.connect(self._export_target)
         kind = QtWidgets.QHBoxLayout()
         kind.addWidget(self.pattern, 1)
         kind.addWidget(gen)
@@ -67,7 +72,7 @@ class SetupPanel(QtWidgets.QWidget):
 
         # Options
         opt = QtWidgets.QGroupBox(tr("Calibration"))
-        f = QtWidgets.QFormLayout(opt)
+        f = self.options = QtWidgets.QFormLayout(opt)
         self.model = QtWidgets.QComboBox()
         for model in Model:
             self.model.addItem(tr(model.label), model)
@@ -127,6 +132,14 @@ class SetupPanel(QtWidgets.QWidget):
             return widget.isChecked()
         return widget.value()
 
+    def reload(self):
+        """Shows the settings again: another panel may have changed them."""
+        self._loading = True
+        try:
+            self._load_settings()
+        finally:
+            self._loading = False
+
     def _load_settings(self):
         for key, widget in self._setting_widgets().items():
             value = getattr(self.settings, key)
@@ -152,9 +165,25 @@ class SetupPanel(QtWidgets.QWidget):
             signal.connect(lambda *_, k=key: self._setting_changed(k))
 
     def _setting_changed(self, key: str):
+        if self._loading:
+            return
         values = {name: self._value(name) for name in self._setting_widgets()}
         try:
             self.settings.update(**values)
         except OSError as exc:
             self.message.emit(tr("Settings not saved: {error}").format(error=exc))
         self.changed.emit(key)
+
+    # -------------------------------------------------------------- Target
+    def _export_target(self):
+        """Saves the configured target as a file to print."""
+        try:
+            svg = self.session.target_svg()
+        except Exception as exc:  # noqa: BLE001
+            QtWidgets.QMessageBox.warning(self, tr("Invalid target"), str(exc))
+            return
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, tr("Save target"), "target.svg",
+                                                        "SVG (*.svg)")
+        if path:
+            Path(path).write_text(svg, encoding="utf-8")
+            self.message.emit(tr("Print at 100% (actual size) and check the side with a ruler"))

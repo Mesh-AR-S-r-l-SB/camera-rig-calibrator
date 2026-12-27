@@ -3,8 +3,10 @@
 Format: `version` and `cameras`, a dictionary name -> camera data:
 `source` and `resolution`, plus, after calibration, the ROS camera_info fields,
 `rms` and `calibrated_at`. If the source is changed afterwards, `calibrated_source`
-keeps the one the calibration was made on. Extrinsic calibration adds `extrinsics`, with its own
-`rms`, to every camera it includes.
+keeps the one the calibration was made on. Extrinsic calibration adds `extrinsics` to every camera
+it includes: the pose of the camera (`rotation_matrix`, and `translation` in metres) and its own
+`rms`. The frame is that of the reference camera, whose pose is the identity: a point X of the
+camera is at rotation_matrix @ X + translation.
 """
 from __future__ import annotations
 
@@ -18,7 +20,7 @@ import numpy as np
 import yaml
 
 from ..i18n import tr
-from ..models import Intrinsics, Model
+from ..models import Extrinsics, Intrinsics, Model
 from .files import data_folder, write_yaml
 
 VERSION = 1
@@ -27,14 +29,6 @@ _CALIBRATION_KEYS = ("image_width", "image_height", "camera_name", "camera_matri
                      "distortion_model", "distortion_coefficients", "rectification_matrix",
                      "projection_matrix", "rms", "calibrated_at", "calibrated_source",
                      "extrinsics")
-
-
-@dataclass(frozen=True)
-class Extrinsics:
-    """Pose of a camera in the rig, as far as the application knows it."""
-
-    rms: float | None = None
-    extra: dict = field(default_factory=dict)  # the rest, rewritten as read
 
 
 @dataclass(frozen=True, eq=False)
@@ -67,6 +61,12 @@ class Camera:
     def source_changed(self) -> bool:
         """True if the calibration was made on a source other than the current one."""
         return self.calibrated_source is not None and self.calibrated_source != self.source
+
+    @property
+    def has_valid_intrinsics(self) -> bool:
+        """True if the calibration can be used with the current source and resolution."""
+        return (self.error is None and self.is_calibrated
+                and not self.source_changed and not self._resolution_changed)
 
     @property
     def status(self) -> str:
@@ -123,6 +123,13 @@ class Camera:
             projection=projection, calibrated_source=None, extra=extra, error=None,
             calibrated_at=datetime.now().astimezone().isoformat(timespec="seconds"))
 
+    def with_extrinsics(self, extrinsics: Extrinsics | None) -> Camera:
+        """The same camera with another pose, or none."""
+        extra = self.extra
+        if self.error is not None:
+            extra = {k: v for k, v in extra.items() if k != "extrinsics"}
+        return replace(self, extrinsics=extrinsics, extra=extra)
+
     @property
     def _intrinsics_rms(self) -> float | None:
         return None if self.intrinsics is None else self.intrinsics.rms
@@ -164,6 +171,28 @@ def _array(matrix: dict, *shape: int) -> np.ndarray:
     return np.array(matrix["data"], float).reshape(shape)
 
 
+def _extrinsics_from_dict(data: dict) -> Extrinsics:
+    extra = dict(data)
+    rms = extra.pop("rms", None)
+    rotation = extra.pop("rotation_matrix", None)
+    translation = extra.pop("translation", None)
+    return Extrinsics(
+        None if rms is None else float(rms),
+        None if rotation is None else _array(rotation, 3, 3),
+        None if translation is None else np.array(translation, float).reshape(3), extra=extra)
+
+
+def _extrinsics_to_dict(extrinsics: Extrinsics) -> dict:
+    data = dict(extrinsics.extra)
+    if extrinsics.rotation is not None:
+        data["rotation_matrix"] = _matrix(extrinsics.rotation, 3, 3)
+    if extrinsics.translation is not None:
+        data["translation"] = [float(v) for v in extrinsics.translation]
+    if extrinsics.rms is not None:
+        data["rms"] = extrinsics.rms
+    return data
+
+
 def _camera_from_dict(data: dict) -> Camera:
     """A camera as written in the file; KeyError, TypeError or ValueError if invalid."""
     extra = dict(data)
@@ -191,9 +220,7 @@ def _camera_from_dict(data: dict) -> Camera:
             "calibrated_source": None if calibrated_source is None else str(calibrated_source)}
     extrinsics = extra.pop("extrinsics", None)
     if extrinsics is not None:
-        rest = dict(extrinsics)
-        rms = rest.pop("rms", None)
-        extrinsics = Extrinsics(None if rms is None else float(rms), rest)
+        extrinsics = _extrinsics_from_dict(extrinsics)
     width, height = resolution or (0, 0)
     return Camera(source, (int(width), int(height)), extrinsics=extrinsics, extra=extra,
                   **calibrated)
@@ -237,8 +264,7 @@ def _camera_to_dict(camera: Camera, name: str) -> dict:
         if camera.calibrated_source is not None:
             data["calibrated_source"] = camera.calibrated_source
     if camera.extrinsics is not None:
-        rms = camera.extrinsics.rms
-        data["extrinsics"] = {**camera.extrinsics.extra, **({} if rms is None else {"rms": rms})}
+        data["extrinsics"] = _extrinsics_to_dict(camera.extrinsics)
     return data
 
 
@@ -276,6 +302,14 @@ class RigStore:
             cameras = {name if k == old else k: c for k, c in cameras.items()}
         cameras[name] = camera
         self._save(cameras)
+
+    def put_extrinsics(self, extrinsics: Mapping[str, Extrinsics]):
+        """Replaces the poses of the whole rig, by camera name.
+
+        The cameras left out lose theirs: it would refer to a different frame.
+        """
+        self._save({name: camera.with_extrinsics(extrinsics.get(name))
+                    for name, camera in self.cameras.items()})
 
     def remove(self, name: str):
         """Removes a camera; does nothing if it is not there."""
