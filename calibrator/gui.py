@@ -5,6 +5,7 @@ import os
 import sys
 import threading
 from datetime import datetime
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -132,6 +133,51 @@ def licenses_path() -> str:
     return os.path.join(base, "licenses") if base else os.path.dirname(os.path.dirname(__file__))
 
 
+def license_files() -> list[Path]:
+    """The notices on third-party components first, then every licence text."""
+    base = Path(licenses_path())
+    first = [base / name for name in ("THIRD-PARTY-NOTICES.md", "LICENSE", "NOTICE")]
+    # From source the texts are in licenses/; the exe has them next to the three above
+    folder = base if getattr(sys, "_MEIPASS", None) else base / "licenses"
+    return first + sorted((p for p in folder.iterdir() if p.is_file() and p not in first),
+                          key=lambda p: p.name.lower())
+
+
+class LicensesDialog(QtWidgets.QDialog):
+    """Licence files on the left, the selected one on the right."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Licences"))
+        self.resize(1000, 640)
+        self.files = license_files()
+        self.list = QtWidgets.QListWidget()
+        self.list.addItems([p.name for p in self.files])
+        self.list.setFixedWidth(260)
+        self.text = QtWidgets.QTextBrowser()
+        self.text.setOpenExternalLinks(True)
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
+        buttons.rejected.connect(self.reject)
+        row = QtWidgets.QHBoxLayout()
+        row.addWidget(self.list)
+        row.addWidget(self.text, 1)
+        column = QtWidgets.QVBoxLayout(self)
+        column.addLayout(row, 1)
+        column.addWidget(buttons)
+        self.list.currentRowChanged.connect(self._show)
+        self.list.setCurrentRow(0)
+
+    def _show(self, row: int):
+        path = self.files[row]
+        content = path.read_text(encoding="utf-8", errors="replace")
+        if path.suffix == ".md":
+            self.text.setFont(self.font())
+            self.text.setMarkdown(content)
+        else:  # licence texts are shown exactly as written
+            self.text.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
+            self.text.setPlainText(content)
+
+
 def use_language(app: QtWidgets.QApplication, code: str):
     """Sets the language of the app and of Qt's own buttons (Yes, No, Cancel)."""
     i18n.set_language(code)
@@ -256,8 +302,7 @@ class MainWindow(QtWidgets.QMainWindow):
         buttons.setCenterButtons(True)
         buttons.accepted.connect(dialog.accept)
         licenses = buttons.addButton(tr("Licences"), QtWidgets.QDialogButtonBox.ActionRole)
-        licenses.clicked.connect(lambda: QtGui.QDesktopServices.openUrl(
-            QtCore.QUrl.fromLocalFile(licenses_path())))
+        licenses.clicked.connect(lambda: LicensesDialog(dialog).exec())
         column.addSpacing(16)
         column.addWidget(buttons)
         dialog.exec()
@@ -749,7 +794,8 @@ class MainWindow(QtWidgets.QMainWindow):
         super().closeEvent(event)
 
 
-def main():
+def create_app() -> QtWidgets.QApplication:
+    """The application with its main window, ready to run."""
     if sys.platform == "win32":  # correct icon in the taskbar
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MeshAR.IntrinsicsCalibrator")
@@ -761,4 +807,8 @@ def main():
     use_language(app, preferred_language())
     app.window = MainWindow()
     app.window.showMaximized()
-    sys.exit(app.exec())
+    return app
+
+
+def main():
+    sys.exit(create_app().exec())

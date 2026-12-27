@@ -80,7 +80,8 @@ def render(modules):
         + (f" ({summary})" if summary else ""),
         "",
         "The tests cover the calibration logic and the configuration files, on synthetic data: "
-        "no cameras or printed targets are needed. The graphical interface has no automated tests.",
+        "no cameras or printed targets are needed. The tests of the built executable are in `tests_exe/` "
+        "and are not part of this report.",
         "",
         "## Overview",
         "",

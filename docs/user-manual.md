@@ -23,7 +23,7 @@ Get-FileHash .\IntrinsicsCalibrator-<version>-windows-x64.exe -Algorithm SHA256
 
 To run from source instead, see the [README](../README.md#running-from-source).
 
-The window starts maximised; **F11** toggles full screen. The interface is in English or Italian: it follows the system language, and the flag button above the camera list changes it. The **?** button shows information about the application and its licences.
+The window starts maximised; **F11** toggles full screen. The interface is in English or Italian: it follows the system language, and the flag button above the camera list changes it. The **?** button shows information about the application; its **Licences** button shows the licences of the application and of the components it includes.
 
 ## Prepare the target
 
