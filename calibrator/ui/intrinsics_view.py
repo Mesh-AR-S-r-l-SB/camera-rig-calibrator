@@ -6,12 +6,12 @@ import math
 from PySide6 import QtCore, QtWidgets
 
 from ..i18n import tr
-from ..vision import calibration
+from ..storage.models import Intrinsics, Model
 
 COEFFS = {
-    "plumb_bob": ("k1", "k2", "p1", "p2", "k3"),
-    "rational_polynomial": ("k1", "k2", "p1", "p2", "k3", "k4", "k5", "k6"),
-    "equidistant": ("k1", "k2", "k3", "k4"),
+    Model.PLUMB_BOB: ("k1", "k2", "p1", "p2", "k3"),
+    Model.RATIONAL_POLYNOMIAL: ("k1", "k2", "p1", "p2", "k3", "k4", "k5", "k6"),
+    Model.EQUIDISTANT: ("k1", "k2", "k3", "k4"),
 }
 
 
@@ -78,10 +78,10 @@ class IntrinsicsView(QtWidgets.QGroupBox):
     def set_state(self, text: str):
         self.state.setText(text)
 
-    def set_values(self, calib: calibration.Calibration, linear: float = math.nan, views: str = "—"):
-        self.rms.setText(f"{calib.rms:.3f} px" if math.isfinite(calib.rms) else "—")
-        self.rms.setStyleSheet(
-            f"font-size:22px;font-weight:bold;color:{rms_color(calib.rms)};")
+    def set_values(self, calib: Intrinsics, linear: float = math.nan, views: str = "—"):
+        rms = math.nan if calib.rms is None else calib.rms
+        self.rms.setText(f"{rms:.3f} px" if math.isfinite(rms) else "—")
+        self.rms.setStyleSheet(f"font-size:22px;font-weight:bold;color:{rms_color(rms)};")
         self.linear.setText(f"{linear:.3f} px" if math.isfinite(linear) else "—")
         self.views.setText(views)
         K = calib.K
@@ -89,9 +89,9 @@ class IntrinsicsView(QtWidgets.QGroupBox):
             label.setText(f"{v:.1f}")
         names = COEFFS.get(calib.model, ())
         for i, (caption, value) in enumerate(self.coeffs):
-            used = i < min(len(names), calib.D.size)
+            used = i < min(len(names), calib.distortion_coefficients.size)
             caption.setVisible(used)
             value.setVisible(used)
             if used:
                 caption.setText(names[i])
-                value.setText(f"{calib.D.flat[i]:.4f}")
+                value.setText(f"{calib.distortion_coefficients.flat[i]:.4f}")

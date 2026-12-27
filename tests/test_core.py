@@ -51,7 +51,7 @@ def test_calibration_recovers_intrinsics(model, fisheye, dist):
     """From simulated views of a known camera, calibration recovers focal length and optical centre (within 5 px) with RMS below 0.5 px. Repeated for the three distortion models."""
     board = Board("chessboard", 9, 6, 0.03)
     samples = make_views(board, fisheye)
-    calib = calibration.calibrate(board, samples, SIZE, model)
+    calib = calibration.calibrate(board, samples, SIZE, model).intrinsics
     assert calib.rms < 0.5
     assert abs(calib.K[0, 0] - 900) < 5 and abs(calib.K[1, 1] - 900) < 5
     assert abs(calib.K[0, 2] - 640) < 5 and abs(calib.K[1, 2] - 480) < 5
@@ -82,9 +82,9 @@ def test_outlier_rejected():
     samples = make_views(board, False, n=25)
     bad = samples[3].detection.corners
     bad[:, 0, 0] += np.random.default_rng(1).normal(0, 15, len(bad)).astype(np.float32)
-    calib = calibration.calibrate(board, samples, SIZE, "plumb_bob", reject_outliers=True)
-    assert 3 in calib.rejected
-    assert calib.rms < 0.5
+    result = calibration.calibrate(board, samples, SIZE, "plumb_bob", reject_outliers=True)
+    assert 3 in result.rejected
+    assert result.intrinsics.rms < 0.5
 
 
 def test_detect_rendered_chessboard():

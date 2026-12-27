@@ -1,0 +1,161 @@
+# Files kept between runs. Boxes without members are detailed in another diagram.
+...@styles
+...@legend
+
+direction: down
+
+storage: {
+  tooltip: "Files kept between runs, in the user's Mesh AR folder"
+  Camera: {
+    tooltip: "One camera of the rig: setup, calibration and status"
+    shape: class
+    class: data
+    +source: str
+    +resolution: "tuple[int, int]"
+    -rectification: "ndarray | None"
+    -projection: "ndarray | None"
+    -calibrated_at: "str | None"
+    -calibrated_source: "str | None"
+    -extra: dict
+    +error: "str | None"
+    +status: str
+    "+with_setup(source, resolution)": Camera
+    "+with_intrinsics(calib, new_camera_matrix)": Camera
+  }
+  Extrinsics: {
+    tooltip: "Pose of a camera in the rig"
+    shape: class
+    class: data
+    +rms: "float | None"
+    +extra: dict
+  }
+  RigStore: {
+    tooltip: "Reads and writes cameras.yaml"
+    shape: class
+    class: contract
+    "+put(name, camera, old)": None
+    "+remove(name)": None
+    "+export(path)": None
+  }
+  Settings: {
+    tooltip: "Target, options and language, with their defaults; saved in calibrator.yaml"
+    shape: class
+    class: data
+    +cols: int
+    +rows: int
+    +square_mm: float
+    +marker_mm: float
+    +max_speed_px: float
+    +accept_all: bool
+    +reject_outliers: bool
+    "+load(path)": Settings
+    "+update(**values)": None
+  }
+  Intrinsics: {
+    tooltip: "Calibration of a camera, as stored in the rig"
+    shape: class
+    class: data
+    +image_size: "tuple[int, int]"
+    +K: ndarray
+    +distortion_coefficients: ndarray
+    +rms: "float | None"
+    +is_fisheye: bool
+  }
+  Pattern: {
+    tooltip: "Enum: kinds of calibration target"
+    shape: class
+    class: data
+    +CHESSBOARD
+    +CIRCLES
+    +ACIRCLES
+    +CHARUCO
+  }
+  ArucoDict: {
+    tooltip: "Enum: marker sets of a ChArUco target"
+    shape: class
+    class: data
+    +DICT_4X4_50
+    +DICT_4X4_250
+    +DICT_5X5_100
+    +DICT_5X5_250
+    +DICT_6X6_250
+    +DICT_APRILTAG_36H11
+  }
+  Model: {
+    tooltip: "Enum: distortion models"
+    shape: class
+    class: data
+    +PLUMB_BOB
+    +RATIONAL_POLYNOMIAL
+    +EQUIDISTANT
+  }
+  LabeledEnum: {
+    tooltip: "A StrEnum whose members also have the English name shown in the interface"
+    shape: class
+    class: data
+    +label: str
+  }
+  Language: {
+    tooltip: "Enum: interface languages"
+    shape: class
+    class: data
+    +EN
+    +IT
+  }
+}
+
+storage.RigStore <-> storage.Camera: {
+  label: cameras
+  class: owns
+  target-arrowhead: 0..*
+}
+storage.Camera <-> storage.Intrinsics: intrinsics {
+  class: needs
+  target-arrowhead: 0..1
+}
+storage.Camera <-> storage.Extrinsics: extrinsics {
+  class: needs
+  target-arrowhead: 0..1
+}
+storage.Intrinsics <-> storage.Model{
+  class: owns
+  target-arrowhead: 1
+}
+storage.Pattern -> storage.LabeledEnum: { class: extends }
+storage.Model -> storage.LabeledEnum: { class: extends }
+storage.Language -> storage.LabeledEnum: { class: extends }
+storage.Settings <-> storage.Pattern:pattern{
+  class: owns
+  target-arrowhead: 1
+}
+storage.Settings <-> storage.ArucoDict: dictionary{
+  class: owns
+  target-arrowhead: 1
+}
+storage.Settings <-> storage.Model: model{
+  class: owns
+  target-arrowhead: 1
+}
+storage.Settings <-> storage.Language: language{
+  class: owns
+  target-arrowhead: 1
+}
+
+calibrator{
+  label: calibrator.yaml
+  shape: page
+}
+storage.Settings<->calibrator{
+  label: path
+  class:owns
+  target-arrowhead: 1
+}
+cameras{
+  label: cameras.yaml
+  shape: page
+}
+storage.RigStore<->cameras{
+  label: path
+  class:owns
+  target-arrowhead: 1
+}

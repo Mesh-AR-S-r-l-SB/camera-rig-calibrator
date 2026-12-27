@@ -1,0 +1,15 @@
+# Legend of the class diagrams.
+vars: {
+  d2-legend: {
+    entry: Main window { class: entry }
+    contract: "Service or thread" { class: contract }
+    data: Data { class: data }
+    plain: "Widget or module of functions" { class: plain }
+    internal: Internal helper { class: internal; style.fill: "#0A0F25" }
+    a: { style.opacity: 0 }
+    b: { style.opacity: 0 }
+    a <-> b: Owns { class: owns }
+    a -> b: Creates { class: creates }
+    a -> b: Uses
+  }
+}

@@ -6,7 +6,8 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from .. import i18n
 from ..i18n import tr
 from ..resources import app_icon, resource_path
-from ..storage import settings
+from ..storage.rig import Camera, RigStore
+from ..storage.settings import Settings
 from . import theme
 from .about import show_about
 from .calib_page import CalibrationPage
@@ -19,15 +20,17 @@ TITLE = "Intrinsics Calibrator - Mesh AR"
 class MainWindow(QtWidgets.QMainWindow):
     """Holds the two pages, the status bar and the language choice."""
 
-    def __init__(self):
+    def __init__(self, store: RigStore, settings: Settings):
         super().__init__()
+        self.store = store
+        self.settings = settings
         self.setWindowTitle(TITLE)
         self.setWindowIcon(app_icon())
-        self.rig_page = RigPage()
+        self.rig_page = RigPage(store)
         self.rig_page.calibrate_requested.connect(self._open_camera)
         self.rig_page.about_requested.connect(self.about)
         self.rig_page.language_requested.connect(self.change_language)
-        self.calib_page = CalibrationPage()
+        self.calib_page = CalibrationPage(store, settings)
         self.calib_page.left.connect(self._show_rig)
         self.calib_page.message.connect(self.statusBar().showMessage)
         self.pages = QtWidgets.QStackedWidget()
@@ -46,15 +49,13 @@ class MainWindow(QtWidgets.QMainWindow):
         """Saves the choice and rebuilds the window; only reachable from the rig page."""
         if code == i18n.language():
             return
-        path = settings.default_path()
         try:
-            settings.save(path,
-                          {**settings.load(path), "language": code})
+            self.settings.update(language=code)
         except OSError as exc:
             self.statusBar().showMessage(tr("Settings not saved: {error}").format(error=exc))
         app = QtWidgets.QApplication.instance()
         use_language(app, code)
-        window = MainWindow()
+        window = MainWindow(self.store, self.settings)
         window.restoreGeometry(self.saveGeometry())
         window.show()
         app.window = window  # keeps it alive
@@ -68,10 +69,10 @@ class MainWindow(QtWidgets.QMainWindow):
         show_about(self)
 
     # ---------------------------------------------------------- Navigation
-    def _open_camera(self, name: str, entry: dict):
+    def _open_camera(self, name: str, camera: Camera):
         self.setWindowTitle(f"{name} - {TITLE}")
         self.pages.setCurrentWidget(self.calib_page)
-        self.calib_page.open(name, entry, self.rig_page.path)
+        self.calib_page.open(name, camera)
 
     def _show_rig(self, camera: str):
         self.setWindowTitle(TITLE)

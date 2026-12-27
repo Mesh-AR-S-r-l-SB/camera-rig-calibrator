@@ -4,11 +4,9 @@ from __future__ import annotations
 import threading
 
 import cv2
-import numpy as np
 from PySide6 import QtCore
 
 from ..i18n import tr
-from ..vision import calibration
 from ..vision.board import Board, Detector
 from ..vision.sources import CameraSource
 
@@ -61,22 +59,18 @@ class CaptureWorker(QtCore.QThread):
 
 
 class CalibrationThread(QtCore.QThread):
-    """Runs one calibration on a copy of the samples."""
+    """Runs one calibration job off the interface."""
 
-    done = QtCore.Signal(object, float)
+    done = QtCore.Signal(object)  # CalibrationResult
     failed = QtCore.Signal(str)
 
-    def __init__(self, generation, board, samples, size, model, reject):
+    def __init__(self, token, job):
         super().__init__()
-        self.generation = generation  # results for samples since reset are discarded
-        self.args = (board, samples, size, model, reject)
+        self.token = token  # tells which samples the result refers to
+        self.job = job
 
     def run(self):
         try:
-            board, samples, size, model, reject = self.args
-            calib = calibration.calibrate(board, samples, size, model, reject)
-            errs = [e for s in (samples[k] for k in calib.used)
-                    if (e := calibration.linear_error(board, s.detection, calib)) is not None]
-            self.done.emit(calib, float(np.mean(errs)) if errs else float("nan"))
+            self.done.emit(self.job())
         except Exception as exc:  # noqa: BLE001
             self.failed.emit(str(exc))

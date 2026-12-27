@@ -6,6 +6,7 @@ import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..i18n import tr
+from ..storage.models import Pattern
 from ..vision.board import Board, Detection
 
 
@@ -49,7 +50,7 @@ def tint_coverage(view: np.ndarray, coverage: np.ndarray):
 
 def draw_detection(view: np.ndarray, board: Board, det: Detection):
     """Marks on the frame the points found on the target."""
-    if board.pattern != "charuco" and len(det.ids) == board.cols * board.rows:
+    if board.pattern != Pattern.CHARUCO and len(det.ids) == board.cols * board.rows:
         cv2.drawChessboardCorners(view, (board.cols, board.rows), det.corners, True)
     else:
         for x, y in det.corners.reshape(-1, 2):

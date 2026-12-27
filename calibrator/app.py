@@ -6,8 +6,10 @@ import sys
 from PySide6 import QtWidgets
 
 from .resources import APP_NAME, ORG_NAME, app_icon
+from .storage.rig import RigStore
+from .storage.settings import Settings
 from .ui import theme
-from .ui.language import preferred_language, use_language
+from .ui.language import use_language
 from .ui.main_window import MainWindow
 
 
@@ -21,8 +23,9 @@ def create_app() -> QtWidgets.QApplication:
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(ORG_NAME)
     app.setWindowIcon(app_icon())
-    use_language(app, preferred_language())
-    app.window = MainWindow()
+    settings = Settings.load()
+    use_language(app, settings.language)
+    app.window = MainWindow(RigStore(), settings)
     app.window.showMaximized()
     return app
 

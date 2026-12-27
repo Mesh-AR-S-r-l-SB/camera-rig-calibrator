@@ -1,65 +1,55 @@
 """Intrinsic calibration from the samples, and evaluation of the result."""
 from __future__ import annotations
 
+import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import cv2
 import numpy as np
 
 from ..i18n import tr
+from ..storage.models import Intrinsics, Model, Pattern
 from .board import Board, Detection
 from .samples import Sample
 
 MIN_SAMPLES = 8  # outlier rejection never goes below this number of views
 
-MODELS = {
-    "plumb_bob": "Pinhole - 5 coefficients (plumb_bob)",
-    "rational_polynomial": "Pinhole - 8 coefficients (rational)",
-    "equidistant": "Fisheye (equidistant)",
-}
 
+@dataclass(frozen=True, eq=False)
+class CalibrationResult:
+    """What a calibration run produces from the samples."""
 
-@dataclass
-class Calibration:
-    """Camera matrix, distortion and errors of a calibration."""
+    intrinsics: Intrinsics
+    used: list[int]      # indices of the samples used
+    rejected: list[int]  # indices of the samples dropped
+    linear_error: float = math.nan  # mean over the views used, after rectification
 
-    model: str
-    image_size: tuple[int, int]
-    K: np.ndarray
-    D: np.ndarray
-    rms: float
-    view_errors: list[float]
-    used: list[int]                 # indices of the samples used
-    rejected: list[int] = field(default_factory=list)
+def new_camera_matrix(calib: Intrinsics, alpha: float = 0.0) -> np.ndarray:
+    if calib.is_fisheye:
+        return cv2.fisheye.estimateNewCameraMatrixForUndistortRectify(
+            calib.K, calib.distortion_coefficients, calib.image_size, np.eye(3), balance=alpha)
+    P, _ = cv2.getOptimalNewCameraMatrix(
+        calib.K, calib.distortion_coefficients, calib.image_size, alpha)
+    return P
 
-    @property
-    def fisheye(self) -> bool:
-        return self.model == "equidistant"
+def rectify_maps(calib: Intrinsics, alpha: float = 0.0):
+    P = new_camera_matrix(calib, alpha)
+    init = (cv2.fisheye.initUndistortRectifyMap if calib.is_fisheye
+            else cv2.initUndistortRectifyMap)
+    return init(calib.K, calib.distortion_coefficients, np.eye(3), P, calib.image_size,
+                cv2.CV_16SC2)
 
-    def new_camera_matrix(self, alpha: float = 0.0) -> np.ndarray:
-        if self.fisheye:
-            return cv2.fisheye.estimateNewCameraMatrixForUndistortRectify(
-                self.K, self.D, self.image_size, np.eye(3), balance=alpha)
-        P, _ = cv2.getOptimalNewCameraMatrix(self.K, self.D, self.image_size, alpha)
-        return P
-
-    def rectify_maps(self, alpha: float = 0.0):
-        P = self.new_camera_matrix(alpha)
-        init = (cv2.fisheye.initUndistortRectifyMap if self.fisheye
-                else cv2.initUndistortRectifyMap)
-        return init(self.K, self.D, np.eye(3), P, self.image_size, cv2.CV_16SC2)
-
-    def undistort_points(self, pts: np.ndarray, alpha: float = 0.0) -> np.ndarray:
-        P = self.new_camera_matrix(alpha)
-        fn = cv2.fisheye.undistortPoints if self.fisheye else cv2.undistortPoints
-        return fn(pts.reshape(-1, 1, 2).astype(np.float64), self.K, self.D,
-                  R=np.eye(3), P=P).reshape(-1, 2)
+def undistort_points(calib: Intrinsics, pts: np.ndarray, alpha: float = 0.0) -> np.ndarray:
+    P = new_camera_matrix(calib, alpha)
+    fn = cv2.fisheye.undistortPoints if calib.is_fisheye else cv2.undistortPoints
+    return fn(pts.reshape(-1, 1, 2).astype(np.float64), calib.K, calib.distortion_coefficients,
+              R=np.eye(3), P=P).reshape(-1, 2)
 
 
 def _solve_pinhole(obj, img, size, model):
-    flags = cv2.CALIB_RATIONAL_MODEL if model == "rational_polynomial" else 0
-    n = 8 if model == "rational_polynomial" else 5
+    flags = cv2.CALIB_RATIONAL_MODEL if model == Model.RATIONAL_POLYNOMIAL else 0
+    n = 8 if model == Model.RATIONAL_POLYNOMIAL else 5
     rms, K, D, rv, tv = cv2.calibrateCamera(obj, img, size, None, None, flags=flags)
     errors = []
     for o, i, r, t in zip(obj, img, rv, tv):
@@ -97,10 +87,11 @@ def _solve_fisheye(obj, img, size):
 
 
 def calibrate(board: Board, samples: list[Sample], image_size: tuple[int, int],
-              model: str = "plumb_bob", reject_outliers: bool = True) -> Calibration:
+              model: Model = Model.PLUMB_BOB, reject_outliers: bool = True) -> CalibrationResult:
     """Solves for the intrinsics, optionally dropping outlier views."""
-    if model not in MODELS:
+    if model not in set(Model):
         raise ValueError(tr("Unknown model: {model}").format(model=model))
+    model = Model(model)
     if len(samples) < 3:
         raise ValueError(tr("At least 3 views are needed"))
     points = board.object_points()
@@ -111,7 +102,7 @@ def calibrate(board: Board, samples: list[Sample], image_size: tuple[int, int],
 
     while True:
         o, i = [obj[k] for k in used], [img[k] for k in used]
-        if model == "equidistant":
+        if model == Model.EQUIDISTANT:
             rms, K, D, errors, keep = _solve_fisheye(o, i, image_size)
             rejected += [used[k] for k in range(len(used)) if k not in keep]
             used = [used[k] for k in keep]
@@ -129,16 +120,20 @@ def calibrate(board: Board, samples: list[Sample], image_size: tuple[int, int],
 
     if not (np.isfinite(K).all() and np.isfinite(D).all()):
         raise ValueError(tr("Calibration does not converge: collect more varied views"))
-    return Calibration(model, image_size, K, D, float(rms), errors, used, sorted(rejected))
+    calib = Intrinsics(model, image_size, K, D, float(rms))
+    errors = [e for k in used
+              if (e := linear_error(board, samples[k].detection, calib)) is not None]
+    return CalibrationResult(calib, used, sorted(rejected),
+                             float(np.mean(errors)) if errors else math.nan)
 
 
-def linear_error(board: Board, det: Detection, calib: Calibration) -> float | None:
+def linear_error(board: Board, det: Detection, calib: Intrinsics) -> float | None:
     """RMS (px) distance of the rectified points from the line fitted to their row."""
-    if board.pattern == "acircles":
+    if board.pattern == Pattern.ACIRCLES:
         cols = board.cols
     else:
-        cols = board.cols - 1 if board.pattern == "charuco" else board.cols
-    pts = calib.undistort_points(det.corners)
+        cols = board.cols - 1 if board.pattern == Pattern.CHARUCO else board.cols
+    pts = undistort_points(calib, det.corners)
     residuals: list[float] = []
     for row in np.unique(det.ids // cols):
         line = pts[det.ids // cols == row]

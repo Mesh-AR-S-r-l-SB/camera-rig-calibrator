@@ -36,11 +36,12 @@ def _check(report: dict):
     from . import app as application
     from . import resources
     from .i18n import tr
-    from .storage import rig
+    from .storage.models import Model, Pattern
+    from .storage.rig import RigStore
     from .ui import theme
     from .ui.about import LicensesDialog
     from .vision import calibration
-    from .vision.board import PATTERNS, Board, Detector, board_svg
+    from .vision.board import Board, Detector, board_svg
 
     def expect(condition, name: str):
         report["passed" if condition else "errors"].append(name)
@@ -74,19 +75,20 @@ def _check(report: dict):
     table.selectRow(0)
     table.cellDoubleClicked.emit(0, 0)
     wait(lambda: page.worker is None and page.calib_thread is None, "capture of the video")
-    samples, board, size = list(page.db.samples), page.board, page.db.image_size
+    session = page.session
+    samples, board, size = list(session.db.samples), session.board, session.db.image_size
     expect(samples, "samples captured from the video")
     expect(page.save_btn.isEnabled(), "coverage complete and SAVE enabled")
     page.save_btn.click()
-    name, entry = next(iter(rig.load(window.rig_page.path)["cameras"].items()))
-    expect("camera_matrix" in entry, "calibration saved")
+    camera = next(iter(RigStore().cameras.values()))
+    expect(camera.is_calibrated, "calibration saved")
 
-    for model in calibration.MODELS:
-        expect(calibration.calibrate(board, samples, size, model).rms < 1.0, f"model {model}")
+    for model in Model:
+        expect(calibration.calibrate(board, samples, size, model).intrinsics.rms < 1.0, f"model {model}")
 
     # Printable targets: generated, drawn by Qt and detected again
-    for pattern in PATTERNS:
-        cols, rows = (7, 5) if pattern == "charuco" else (4, 11) if pattern == "acircles" else (9, 6)
+    for pattern in Pattern:
+        cols, rows = (7, 5) if pattern == Pattern.CHARUCO else (4, 11) if pattern == Pattern.ACIRCLES else (9, 6)
         target = Board(pattern, cols, rows, 0.02, 0.015)
         renderer = QtSvg.QSvgRenderer(QtCore.QByteArray(board_svg(target).encode()))
         image = QtGui.QImage(renderer.defaultSize() * (1200 / renderer.defaultSize().width()),

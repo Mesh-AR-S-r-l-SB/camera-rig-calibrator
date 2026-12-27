@@ -7,7 +7,7 @@ from PySide6 import QtCore, QtWidgets
 
 from .. import i18n
 from ..i18n import tr
-from ..storage import rig
+from ..storage.rig import Camera, RigStore
 from . import theme
 
 
@@ -45,15 +45,15 @@ class RowDelegate(QtWidgets.QStyledItemDelegate):
 class CameraDialog(QtWidgets.QDialog):
     """Data of a rig camera: name, source, resolution."""
 
-    def __init__(self, parent, title: str, taken: set[str], name: str, entry: dict):
+    def __init__(self, parent, title: str, taken: set[str], name: str, camera: Camera):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setMinimumWidth(360)
         self.taken = taken
         self.name = QtWidgets.QLineEdit(name)
-        self.source = QtWidgets.QLineEdit(str(entry.get("source", "0")))
+        self.source = QtWidgets.QLineEdit(camera.source)
         self.source.setToolTip(tr("Index (0, 1, ...) or RTSP/HTTP URL of the camera"))
-        self.width_spin, self.height_spin, res = resolution_spins(*rig.resolution(entry))
+        self.width_spin, self.height_spin, res = resolution_spins(*camera.resolution)
         buttons = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
@@ -76,23 +76,22 @@ class CameraDialog(QtWidgets.QDialog):
         self.error.setText(tr("Name already used in the rig") if duplicate else "")
         self.ok.setEnabled(bool(name and self.source.text().strip()) and not duplicate)
 
-    def values(self) -> tuple[str, dict]:
-        return self.name.text().strip(), {
-            "source": self.source.text().strip(),
-            "resolution": [self.width_spin.value(), self.height_spin.value()]}
+    def values(self) -> tuple[str, str, tuple[int, int]]:
+        """Name, source and resolution."""
+        return (self.name.text().strip(), self.source.text().strip(),
+                (self.width_spin.value(), self.height_spin.value()))
 
 
 class RigPage(QtWidgets.QWidget):
     """List of the cameras, with the actions to manage them."""
 
-    calibrate_requested = QtCore.Signal(str, dict)
+    calibrate_requested = QtCore.Signal(str, object)
     about_requested = QtCore.Signal()
     language_requested = QtCore.Signal(str)
 
-    def __init__(self):
+    def __init__(self, store: RigStore):
         super().__init__()
-        self.cameras: dict[str, dict] = {}
-        self.path = rig.default_path()
+        self.store = store
 
         title = QtWidgets.QLabel(tr("Cameras"))
         title.setStyleSheet("font-size:18px;font-weight:bold;")
@@ -148,8 +147,8 @@ class RigPage(QtWidgets.QWidget):
         language.setStyleSheet("QPushButton { padding: 0; }"
                                "QPushButton::menu-indicator { image: none; width: 0; }")
         menu = QtWidgets.QMenu(language)
-        for code, label in i18n.LANGUAGES.items():
-            action = menu.addAction(theme.flag(code), label)
+        for code in i18n.Language:
+            action = menu.addAction(theme.flag(code), code.label)
             action.triggered.connect(lambda _, c=code: self.language_requested.emit(c))
         language.setMenu(menu)
         header.addWidget(language)
@@ -170,19 +169,19 @@ class RigPage(QtWidgets.QWidget):
     def reload(self, select: str | None = None):
         select = select or self.selected()
         try:
-            self.cameras = rig.load(self.path)["cameras"]
+            cameras = self.store.cameras
         except (OSError, ValueError) as exc:
-            self.cameras = {}
+            cameras = {}
             self._warn(tr("Cannot read the camera file"), exc)
         self.table.setRowCount(0)
-        for row, (name, entry) in enumerate(self.cameras.items()):
-            width, height = rig.resolution(entry)
-            cells = [name, str(entry.get("source", "")),
-                     f"{width}×{height}" if width and height else "auto", rig.status(entry)]
+        for row, (name, camera) in enumerate(cameras.items()):
+            width, height = camera.resolution
+            cells = [name, camera.source,
+                     f"{width}×{height}" if width and height else "auto", camera.status]
             self.table.insertRow(row)
             for column, text in enumerate(cells):
                 self.table.setItem(row, column, QtWidgets.QTableWidgetItem(text))
-            self.table.item(row, 3).setToolTip(rig.status_detail(entry))
+            self.table.item(row, 3).setToolTip(camera.status_detail)
             if name == select:
                 self.table.selectRow(row)
         self._update_buttons()
@@ -194,35 +193,38 @@ class RigPage(QtWidgets.QWidget):
     def _update_buttons(self):
         for b in (self.edit_btn, self.remove_btn):
             b.setEnabled(self.selected() is not None)
-        self.export_btn.setEnabled(bool(self.cameras))
+        self.export_btn.setEnabled(self.table.rowCount() > 0)
 
     # ------------------------------------------------------------ Actions
     def _warn(self, title: str, exc: Exception):
         QtWidgets.QMessageBox.warning(self, title, str(exc))
 
-    def _ask(self, title: str, name: str = "", entry: dict | None = None):
-        """Opens the dialog; returns (name, data), or None if cancelled."""
-        dialog = CameraDialog(self, title, set(self.cameras) - {name}, name,
-                              entry or {"resolution": [1280, 720]})
+    def _ask(self, title: str, name: str = "", camera: Camera | None = None):
+        """Opens the dialog; returns (name, source, resolution), or None if cancelled."""
+        taken = {self.table.item(row, 0).text() for row in range(self.table.rowCount())}
+        dialog = CameraDialog(self, title, taken - {name}, name,
+                              camera or Camera(resolution=(1280, 720)))
         return dialog.values() if dialog.exec() == QtWidgets.QDialog.Accepted else None
 
     def _add(self):
         values = self._ask(tr("Add camera"))
         if values:
-            self._write(*values)
+            name, source, resolution = values
+            self._write(name, Camera().with_setup(source, resolution))
 
     def _edit(self):
         old = self.selected()
         if old is None:
             return
-        values = self._ask(tr("Edit camera"), old, self.cameras[old])
+        camera = self.store.cameras[old]
+        values = self._ask(tr("Edit camera"), old, camera)
         if values:
-            name, changes = values
-            self._write(name, {**self.cameras[old], **changes}, old)
+            name, source, resolution = values
+            self._write(name, camera.with_setup(source, resolution), old)
 
-    def _write(self, name: str, entry: dict, old: str | None = None):
+    def _write(self, name: str, camera: Camera, old: str | None = None):
         try:
-            rig.put_camera(self.path, name, entry, old)
+            self.store.put(name, camera, old)
         except (OSError, ValueError) as exc:
             self._warn(tr("Save failed"), exc)
         self.reload(select=name)
@@ -235,7 +237,7 @@ class RigPage(QtWidgets.QWidget):
         ) != QtWidgets.QMessageBox.Yes:
             return
         try:
-            rig.remove_camera(self.path, name)
+            self.store.remove(name)
         except (OSError, ValueError) as exc:
             self._warn(tr("Removal failed"), exc)
         self.reload()
@@ -243,7 +245,7 @@ class RigPage(QtWidgets.QWidget):
     def _open(self):
         name = self.selected()
         if name is not None:
-            self.calibrate_requested.emit(name, dict(self.cameras[name]))
+            self.calibrate_requested.emit(name, self.store.cameras[name])
 
     def _export(self):
         path, _ = QtWidgets.QFileDialog.getSaveFileName(
@@ -251,6 +253,6 @@ class RigPage(QtWidgets.QWidget):
         if not path:
             return
         try:
-            rig.save(Path(path), rig.load(self.path))
+            self.store.export(Path(path))
         except (OSError, ValueError) as exc:
             self._warn(tr("Export failed"), exc)

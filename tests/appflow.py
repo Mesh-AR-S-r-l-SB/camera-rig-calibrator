@@ -9,8 +9,10 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import yaml
 
-from calibrator.storage import rig, settings
+from calibrator.storage.rig import Camera, RigStore
+from calibrator.storage.settings import Settings
 
 SIZE = (640, 480)
 K_TRUE = np.array([[550.0, 0, 320], [0, 550, 240], [0, 0, 1]])
@@ -52,10 +54,10 @@ def self_test(command: list[str], folder: Path, timeout: float = 300) -> dict:
     video, report = folder / "target.mp4", folder / "report.json"
     write_video(video)
     cameras = folder / "Mesh AR" / "cameras.yaml"
-    rig.put_camera(cameras, "self-test", {"source": str(video), "resolution": [0, 0]})
+    RigStore(cameras).put("self-test", Camera(source=str(video)))
     # A video has no still moments: the movement filter must be off
-    settings.save(cameras.with_name("calibrator.yaml"),
-                  {"language": "it", "model": "plumb_bob", "max_speed_px": 0.0})
+    Settings(path=cameras.with_name("calibrator.yaml")).update(
+        language="it", model="plumb_bob", max_speed_px=0.0)
     process = subprocess.Popen([*command, "--self-test", str(report)],
                                env={**os.environ, "LOCALAPPDATA": str(folder)})
     try:
@@ -65,7 +67,7 @@ def self_test(command: list[str], folder: Path, timeout: float = 300) -> dict:
     assert report.exists(), f"no report, exit code {code}"
     result = json.loads(report.read_text(encoding="utf-8"))
     result["exit_code"] = code
-    result["camera"] = rig.load(cameras)["cameras"]["self-test"]
+    result["camera"] = yaml.safe_load(cameras.read_text(encoding="utf-8"))["cameras"]["self-test"]
     return result
 
 

@@ -1,0 +1,91 @@
+# Main window and rig page. Boxes without members are detailed in another diagram.
+...@styles
+...@legend
+
+direction: down
+
+ui: {
+  tooltip: "Qt interface: windows, widgets and the threads that keep it responsive"
+  MainWindow: {
+    tooltip: "Switches between the rig page and the calibration page; holds status bar and language"
+    shape: class
+    class: entry
+    "+change_language(code)": None
+    "+about()": None
+  }
+  RigPage: {
+    tooltip: "Start page: lists the cameras of the rig, to add, edit, remove, export and open them"
+    shape: class
+    class: plain
+    +calibrate_requested: "Signal(str, Camera)"
+    +language_requested: "Signal(str)"
+    +about_requested: Signal
+    "+reload(select)": None
+    "+selected()": "str | None"
+  }
+  CameraDialog: {
+    tooltip: "Asks for name, source and resolution of a camera"
+    shape: class
+    class: internal
+    "+values()": "tuple[str, str, tuple]"
+  }
+  about: "about «module»" {
+    tooltip: "About window: the application, the company and the licences"
+    shape: class
+    class: plain
+    "+show_about(parent)": None
+  }
+  LicensesDialog: {
+    tooltip: "Shows the licence texts of the application and of third-party components"
+    shape: class
+    class: plain
+    +files: "list[Path]"
+  }
+  CalibrationPage: {
+    tooltip: "Live preview of one camera: shows progress and result, saves to the rig"
+    shape: class
+    class: plain
+  }
+}
+
+storage: {
+  tooltip: "Files kept between runs, in the user's Mesh AR folder"
+  RigStore: {
+    tooltip: "Reads and writes cameras.yaml"
+    shape: class
+    class: contract
+  }
+  Settings: {
+    tooltip: "Target, options and language, with their defaults; saved in calibrator.yaml"
+    shape: class
+    class: data
+  }
+}
+
+ui.MainWindow <-> ui.RigPage: rig_page {
+  class: owns
+  target-arrowhead: 1
+}
+ui.MainWindow <-> ui.CalibrationPage: calib_page {
+  class: owns
+  target-arrowhead: 1
+}
+ui.MainWindow <-> storage.Settings: settings {
+  class: needs
+  target-arrowhead: 1
+}
+ui.MainWindow -> ui.about: show
+ui.RigPage -> ui.CameraDialog: {
+  class: creates
+}
+ui.RigPage <-> storage.RigStore: store {
+  class: needs
+  target-arrowhead: 1
+}
+ui.about -> ui.LicensesDialog: {
+  class: creates
+}
+ui.CalibrationPage <-> storage.RigStore: store {
+  class: needs
+  target-arrowhead: 1
+}

@@ -4,9 +4,9 @@ from __future__ import annotations
 from PySide6 import QtCore, QtWidgets
 
 from ..i18n import tr
-from ..storage import settings
-from ..vision import calibration
-from ..vision.board import ARUCO_DICTS, PATTERNS, Board, board_svg
+from ..storage.models import ArucoDict, Model, Pattern
+from ..storage.settings import Settings
+from ..vision.board import Board, board_svg
 
 
 class SetupPanel(QtWidgets.QWidget):
@@ -15,9 +15,9 @@ class SetupPanel(QtWidgets.QWidget):
     changed = QtCore.Signal(str)  # key of the modified setting
     message = QtCore.Signal(str)  # for the status bar
 
-    def __init__(self):
+    def __init__(self, settings: Settings):
         super().__init__()
-        self.settings_path = settings.default_path()
+        self.settings = settings
         self._build_ui()
         self._load_settings()
         self._connect_settings()
@@ -30,18 +30,18 @@ class SetupPanel(QtWidgets.QWidget):
         tgt = QtWidgets.QGroupBox(tr("Target"))
         f = QtWidgets.QFormLayout(tgt)
         self.pattern = QtWidgets.QComboBox()
-        for key, label in PATTERNS.items():
-            self.pattern.addItem(tr(label), key)
+        for pattern in Pattern:
+            self.pattern.addItem(tr(pattern.label), pattern)
         self.pattern.currentIndexChanged.connect(self._pattern_changed)
-        self.cols = QtWidgets.QSpinBox(minimum=3, maximum=60, value=9)
-        self.rows = QtWidgets.QSpinBox(minimum=3, maximum=60, value=6)
+        self.cols = QtWidgets.QSpinBox(minimum=3, maximum=60)
+        self.rows = QtWidgets.QSpinBox(minimum=3, maximum=60)
         self.square = QtWidgets.QDoubleSpinBox(decimals=2, minimum=0.1, maximum=2000,
-                                               value=19.0, suffix=" mm")
+                                               suffix=" mm")
         self.marker = QtWidgets.QDoubleSpinBox(decimals=2, minimum=0.1, maximum=2000,
-                                               value=14.0, suffix=" mm")
+                                               suffix=" mm")
         self.dict_combo = QtWidgets.QComboBox()
-        self.dict_combo.addItems(ARUCO_DICTS)
-        self.dict_combo.setCurrentText("DICT_5X5_250")
+        for dictionary in ArucoDict:
+            self.dict_combo.addItem(dictionary, dictionary)
         gen = QtWidgets.QPushButton("SVG…")
         gen.setToolTip(tr("Generate a printable target (SVG)"))
         gen.clicked.connect(self._export_board)
@@ -69,14 +69,12 @@ class SetupPanel(QtWidgets.QWidget):
         opt = QtWidgets.QGroupBox(tr("Calibration"))
         f = QtWidgets.QFormLayout(opt)
         self.model = QtWidgets.QComboBox()
-        for key, label in calibration.MODELS.items():
-            self.model.addItem(tr(label), key)
-        self.model.setCurrentIndex(self.model.findData("rational_polynomial"))
+        for model in Model:
+            self.model.addItem(tr(model.label), model)
         self.accept_all = QtWidgets.QCheckBox(tr("Accept every view (no diversity filter)"))
         self.reject = QtWidgets.QCheckBox(tr("Automatically reject outlier views"))
-        self.reject.setChecked(True)
         self.speed = QtWidgets.QDoubleSpinBox(decimals=1, minimum=0, maximum=100,
-                                              value=4.0, suffix=" px")
+                                              suffix=" px")
         self.speed.setToolTip(
             tr("Maximum target movement between two frames (0 = off). Avoids blurred samples."))
         f.addRow(tr("Model"), self.model)
@@ -98,11 +96,11 @@ class SetupPanel(QtWidgets.QWidget):
 
     def _pattern_changed(self):
         pattern = self.pattern.currentData()
-        names = {"charuco": tr("Squares"), "chessboard": tr("Inner corners")}
+        names = {Pattern.CHARUCO: tr("Squares"), Pattern.CHESSBOARD: tr("Inner corners")}
         self.grid_label.setText(names.get(pattern, tr("Circles")))
         self.cols.setToolTip(tr("Horizontal (columns)"))
         self.rows.setToolTip(tr("Vertical (rows)"))
-        charuco = pattern == "charuco"
+        charuco = pattern == Pattern.CHARUCO
         self.size_label.setText(tr("Side / marker") if charuco else tr("Side / spacing"))
         self.square.setToolTip(tr("Square side") if charuco else tr("Side / spacing"))
         self.marker.setToolTip(tr("Marker side"))
@@ -121,24 +119,26 @@ class SetupPanel(QtWidgets.QWidget):
                 "max_speed_px": self.speed, "accept_all": self.accept_all,
                 "reject_outliers": self.reject}
 
+    def _value(self, key: str):
+        widget = self._setting_widgets()[key]
+        if isinstance(widget, QtWidgets.QComboBox):
+            return widget.currentData()
+        if isinstance(widget, QtWidgets.QCheckBox):
+            return widget.isChecked()
+        return widget.value()
+
     def _load_settings(self):
-        stored = settings.load(self.settings_path)
         for key, widget in self._setting_widgets().items():
-            if key not in stored:
-                continue
-            value = stored[key]
-            try:
-                if isinstance(widget, QtWidgets.QComboBox):
-                    index = (widget.findData(value) if widget.itemData(0) is not None
-                             else widget.findText(str(value)))
-                    if index >= 0:
-                        widget.setCurrentIndex(index)
-                elif isinstance(widget, QtWidgets.QCheckBox):
-                    widget.setChecked(bool(value))
-                else:
-                    widget.setValue(type(widget.value())(value))
-            except (TypeError, ValueError):
-                pass  # invalid value: keep the default
+            value = getattr(self.settings, key)
+            if isinstance(widget, QtWidgets.QComboBox):
+                widget.setCurrentIndex(widget.findData(value))
+            elif isinstance(widget, QtWidgets.QCheckBox):
+                widget.setChecked(value)
+            else:
+                widget.setValue(value)
+        # The settings are what is used: they must match what is shown, clamped or rounded
+        for key in self._setting_widgets():
+            setattr(self.settings, key, type(getattr(self.settings, key))(self._value(key)))
 
     def _connect_settings(self):
         for key, widget in self._setting_widgets().items():
@@ -152,31 +152,17 @@ class SetupPanel(QtWidgets.QWidget):
             signal.connect(lambda *_, k=key: self._setting_changed(k))
 
     def _setting_changed(self, key: str):
-        values = {}
-        for name, widget in self._setting_widgets().items():
-            if isinstance(widget, QtWidgets.QComboBox):
-                data = widget.currentData()
-                values[name] = widget.currentText() if data is None else data
-            elif isinstance(widget, QtWidgets.QCheckBox):
-                values[name] = widget.isChecked()
-            else:
-                values[name] = widget.value()
+        values = {name: self._value(name) for name in self._setting_widgets()}
         try:
-            # keep the keys that have no widget here, such as the language
-            settings.save(self.settings_path, {**settings.load(self.settings_path), **values})
+            self.settings.update(**values)
         except OSError as exc:
             self.message.emit(tr("Settings not saved: {error}").format(error=exc))
         self.changed.emit(key)
 
     # -------------------------------------------------------------- Target
-    def make_board(self) -> Board:
-        return Board(self.pattern.currentData(), self.cols.value(), self.rows.value(),
-                     self.square.value() / 1000, self.marker.value() / 1000,
-                     self.dict_combo.currentText())
-
     def _export_board(self):
         try:
-            svg = board_svg(self.make_board())
+            svg = board_svg(Board.from_settings(self.settings))
         except Exception as exc:  # noqa: BLE001
             QtWidgets.QMessageBox.warning(self, tr("Invalid target"), str(exc))
             return

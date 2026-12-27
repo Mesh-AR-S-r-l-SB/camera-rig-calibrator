@@ -1,25 +1,29 @@
 """Interface languages: English strings in the code, Italian translations here."""
 from __future__ import annotations
 
-LANGUAGES = {"en": "English", "it": "Italiano"}
+from .storage.models import Language
 
-_language = "en"
+
+_language = Language.EN
 
 
 def set_language(code: str):
     """Selects the language; an unknown code means English."""
     global _language
-    _language = code if code in LANGUAGES else "en"
+    try:
+        _language = Language(code)
+    except ValueError:
+        _language = Language.EN
 
 
-def language() -> str:
+def language() -> Language:
     """Code of the current language."""
     return _language
 
 
 def tr(text: str) -> str:
     """`text` in the current language; placeholders are filled in by the caller."""
-    return IT.get(text, text) if _language == "it" else text
+    return IT.get(text, text) if _language == Language.IT else text
 
 
 IT = {
@@ -61,6 +65,7 @@ IT = {
     "{path} is not valid YAML:\n{error}": "{path} non è uno YAML valido:\n{error}",
     "{path} is not a camera file (version {version})":
         "{path} non è un file di camere (versione {version})",
+    "Invalid data": "Dati non validi",
     "Camera “{name}” already exists": "La camera «{name}» esiste già",
     # ui/intrinsics_view.py
     "RMS reprojection": "RMS riproiezione",

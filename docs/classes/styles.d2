@@ -1,0 +1,37 @@
+# Shared style classes for the class diagrams and layout
+classes: {
+  extends: {
+    style.stroke-width: 2
+    target-arrowhead.shape: triangle
+    target-arrowhead.style.filled: false
+  }
+  owns: {
+    style.stroke-width: 2
+    source-arrowhead.shape: diamond
+    source-arrowhead.style.filled: true
+  }
+  needs: {
+    style.stroke-width: 2
+    source-arrowhead.shape: diamond
+    source-arrowhead.style.filled: false
+  }
+  creates: {
+    style.stroke-dash: 4
+  }
+  contract: {
+    style.fill: "#3B4F70"
+  }
+  data: {
+    style.fill: "#6B5424"
+  }
+  entry: {
+    style.fill: "#3E6049"
+  }
+  plain: {
+    style.fill: "#4B5563"
+  }
+  internal: {
+    style.stroke-dash: 3
+  }
+}
+vars: { d2-config: { layout-engine: elk } }

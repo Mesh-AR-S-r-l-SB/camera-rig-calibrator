@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 
 from ..i18n import tr
+from ..storage.models import Pattern
 from .board import Board, Detection
 
 PARAM_NAMES = ["X", "Y", "Size", "Skew"]
@@ -37,7 +38,7 @@ def view_params(board: Board, det: Detection, size: tuple[int, int]):
         np.float32([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]).reshape(-1, 1, 2), H
     ).reshape(-1, 2)
 
-    hull = cv2.convexHull(pts if board.pattern == "charuco" else quad.astype(np.float32))
+    hull = cv2.convexHull(pts if board.pattern == Pattern.CHARUCO else quad.astype(np.float32))
     area = float(cv2.contourArea(hull))
     border = np.sqrt(area)
     px = np.clip((pts[:, 0].mean() - border / 2) / max(width - border, 1), 0, 1)

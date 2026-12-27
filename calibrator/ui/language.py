@@ -4,7 +4,6 @@ from __future__ import annotations
 from PySide6 import QtCore, QtWidgets
 
 from .. import i18n
-from ..storage import settings
 
 
 def use_language(app: QtWidgets.QApplication, code: str):
@@ -16,11 +15,3 @@ def use_language(app: QtWidgets.QApplication, code: str):
     folder = QtCore.QLibraryInfo.path(QtCore.QLibraryInfo.TranslationsPath)
     if app.translator.load(f"qtbase_{i18n.language()}", folder):
         app.installTranslator(app.translator)
-
-
-def preferred_language() -> str:
-    """The saved choice, otherwise the system language."""
-    stored = settings.load(settings.default_path()).get("language")
-    if stored in i18n.LANGUAGES:
-        return stored
-    return "it" if QtCore.QLocale.system().uiLanguages()[0].startswith("it") else "en"

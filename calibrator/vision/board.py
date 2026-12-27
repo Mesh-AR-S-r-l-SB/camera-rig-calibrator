@@ -8,16 +8,8 @@ import cv2
 import numpy as np
 
 from ..i18n import tr
-
-PATTERNS = {
-    "chessboard": "Chessboard",
-    "circles": "Circles (symmetric grid)",
-    "acircles": "Asymmetric circles",
-    "charuco": "ChArUco",
-}
-ARUCO_DICTS = ["DICT_4X4_50", "DICT_4X4_250", "DICT_5X5_100", "DICT_5X5_250",
-               "DICT_6X6_250", "DICT_APRILTAG_36h11"]
-
+from ..storage.models import ArucoDict, Pattern
+from ..storage.settings import Settings
 
 @dataclass(frozen=True)
 class Board:
@@ -25,31 +17,42 @@ class Board:
 
     square: square side / circle spacing in metres.
     """
-    pattern: str = "chessboard"
+    pattern: Pattern = Pattern.CHESSBOARD
     cols: int = 9
     rows: int = 6
     square: float = 0.019
     marker: float = 0.014
-    dictionary: str = "DICT_5X5_250"
+    dictionary: ArucoDict = ArucoDict.DICT_5X5_250
 
     def __post_init__(self):
-        if self.pattern not in PATTERNS:
+        if self.pattern not in set(Pattern):
             raise ValueError(tr("Unknown pattern: {pattern}").format(pattern=self.pattern))
+        # Plain strings are accepted; the instance is frozen.
+        object.__setattr__(self, "pattern", Pattern(self.pattern))
+        object.__setattr__(self, "dictionary", ArucoDict(self.dictionary))
         if self.cols < 3 or self.rows < 3:
             raise ValueError(tr("At least 3 columns and 3 rows are needed"))
         if self.square <= 0:
             raise ValueError(tr("The square side must be positive"))
-        if self.pattern == "charuco" and not 0 < self.marker < self.square:
+        if self.pattern == Pattern.CHARUCO and not 0 < self.marker < self.square:
             raise ValueError(tr("The marker must be smaller than the square"))
+        if self.pattern == Pattern.CHARUCO:
+            self.cv_charuco()  # the dictionary must have enough markers
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> Board:
+        """The target chosen by the user; ValueError if it is not a possible one."""
+        return cls(settings.pattern, settings.cols, settings.rows, settings.square_mm / 1000,
+                   settings.marker_mm / 1000, settings.dictionary)
 
     def object_points(self) -> np.ndarray:
         """3D points (N,3) of the target in its own reference frame (z=0)."""
-        if self.pattern == "charuco":
+        if self.pattern == Pattern.CHARUCO:
             return np.asarray(self.cv_charuco().getChessboardCorners(), np.float32)
         pts = np.zeros((self.rows * self.cols, 3), np.float32)
         for r in range(self.rows):
             for c in range(self.cols):
-                if self.pattern == "acircles":
+                if self.pattern == Pattern.ACIRCLES:
                     pts[r * self.cols + c] = ((2 * c + r % 2) * self.square, r * self.square, 0)
                 else:
                     pts[r * self.cols + c] = (c * self.square, r * self.square, 0)
@@ -80,12 +83,12 @@ class Detector:
     def __init__(self, board: Board):
         self.board = board
         self._charuco = (cv2.aruco.CharucoDetector(board.cv_charuco())
-                         if board.pattern == "charuco" else None)
+                         if board.pattern == Pattern.CHARUCO else None)
 
     def detect(self, gray: np.ndarray) -> Detection | None:
-        if self.board.pattern == "chessboard":
+        if self.board.pattern == Pattern.CHESSBOARD:
             return self._chessboard(gray)
-        if self.board.pattern == "charuco":
+        if self.board.pattern == Pattern.CHARUCO:
             return self._detect_charuco(gray)
         return self._circles(gray)
 
@@ -115,7 +118,7 @@ class Detector:
         return Detection(corners.astype(np.float32), self._all_ids())
 
     def _circles(self, gray):
-        flags = (cv2.CALIB_CB_ASYMMETRIC_GRID if self.board.pattern == "acircles"
+        flags = (cv2.CALIB_CB_ASYMMETRIC_GRID if self.board.pattern == Pattern.ACIRCLES
                  else cv2.CALIB_CB_SYMMETRIC_GRID)
         params = cv2.SimpleBlobDetector_Params()
         params.maxArea = gray.size / 20
@@ -143,14 +146,14 @@ def board_svg(board: Board) -> str:
     s = board.square * 1000.0
     margin = s
     body: list[str] = []
-    if board.pattern == "chessboard":
+    if board.pattern == Pattern.CHESSBOARD:
         w, h = (board.cols + 1) * s, (board.rows + 1) * s
         for r in range(board.rows + 1):
             for c in range(board.cols + 1):
                 if (r + c) % 2 == 0:
                     body.append(f'<rect x="{margin + c * s}" y="{margin + r * s}" '
                                 f'width="{s}" height="{s}"/>')
-    elif board.pattern == "charuco":
+    elif board.pattern == Pattern.CHARUCO:
         w, h = board.cols * s, board.rows * s
         px = 200
         img = board.cv_charuco().generateImage((board.cols * px, board.rows * px))
