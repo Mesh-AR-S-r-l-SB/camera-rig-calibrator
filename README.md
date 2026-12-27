@@ -18,24 +18,45 @@ py -3.11 -m venv .venv
 
 ## Uso
 
+L'applicazione si apre sull'elenco delle **camere del rig**: aggiungile con nome, origine (indice o URL RTSP) e risoluzione, poi il doppio clic su una camera ne apre il calibratore degli intrinseci. *Calibra* (estrinseci) non è ancora disponibile. *← Rig* torna all'elenco.
+
 1. **Target**: scegli il tipo (scacchiera, cerchi, cerchi asimmetrici, ChArUco) e inserisci le dimensioni reali.
    Per la scacchiera si contano gli **angoli interni** (una scacchiera 10x7 quadrati = 9x6 angoli).
-   Il pulsante *Genera target stampabile* crea un SVG in scala reale: stampalo al 100% e misura il lato.
-2. **Sorgente**: camera (indice o URL RTSP), video o cartella di immagini. Premi *Avvia*.
-3. Muovi il target in modo da riempire le 4 barre **X, Y, Dimensione, Inclinazione** (come in ROS).
+   Il pulsante *SVG…* (accanto a *Tipo*) crea un SVG in scala reale: stampalo al 100% e misura il lato.
+2. La camera si apre da sola (se non risponde c'è *Riprova*). Muovi il target in modo da riempire le 4 barre **X, Y, Dimensione, Inclinazione** (come in ROS).
    I campioni vengono acquisiti da soli, solo se il target è fermo e la posa è diversa dalle precedenti.
    Le zone già coperte si colorano di verde nell'anteprima.
-4. A copertura completa il tasto **CALIBRA** diventa verde; con l'opzione attiva la calibrazione parte da sola.
-5. Controlla RMS e *errore di linearità*, prova l'anteprima rettificata (slider alpha: 0 = ritaglia, 1 = tutti i pixel).
-6. **SALVA** scrive in una sottocartella: `ost.yaml` (formato `camera_info` ROS), `opencv.yaml`, `report.txt` e le immagini dei campioni.
+3. A ogni campione (dal terzo) la calibrazione viene ricalcolata: il riquadro **Intrinseci** e l'anteprima rettificata si aggiornano (slider alpha: 0 = ritaglia, 1 = tutti i pixel).
+   All'apertura di una camera già calibrata mostrano la calibrazione salvata.
+4. **SALVA** si attiva con le 4 barre al 100% e scrive la calibrazione nella camera del rig; se ne ha già una chiede conferma.
+
+I parametri di *Target* e *Calibrazione* valgono per tutte le camere e si salvano a ogni modifica in `%LOCALAPPDATA%\Mesh AR\calibrator.yaml`. Cambiare il target azzera i campioni.
 
 Modelli: `plumb_bob` (5 coeff.), `rational_polynomial` (8 coeff.), `equidistant` (fisheye).
+
+## Camere
+
+Tutte le camere, calibrate o no, stanno in `%LOCALAPPDATA%\Mesh AR\cameras.yaml`.
+*Esporta…* ne salva una copia in un percorso a scelta.
+Una camera non ancora calibrata ha solo `source` e `resolution`.
+
+```yaml
+version: 1
+cameras:
+  sinistra:            # nome camera
+    image_width: 1280
+    image_height: 720
+    # ... camera_matrix, distortion_*, rectification/projection_matrix come in camera_info
+    source: '0'
+    resolution: [1280, 720]
+    rms: 0.21
+    calibrated_at: '2026-12-27T10:00:00+01:00'
+```
 
 ## Note
 
 - Calibra sempre alla risoluzione che userai in produzione: gli intrinseci dipendono da essa.
 - Un RMS sotto circa 0.5 px è buono. Con meno di ~15 viste varie il risultato è poco affidabile.
-- Da cartella o video il filtro di diversità e quello sul movimento sono disattivati per default.
 
 ## Test
 
@@ -43,7 +64,7 @@ Modelli: `plumb_bob` (5 coeff.), `rational_polynomial` (8 coeff.), `equidistant`
 .venv\Scripts\python -m pytest tests
 ```
 
-Codice: `calibrator/core.py` (campioni, calibrazione, salvataggio), `board.py` (target e rilevamento), `sources.py`, `gui.py`.
+Codice: `calibrator/core.py` (campioni, calibrazione, salvataggio), `rig.py` (file delle camere), `rig_page.py` (pagina del rig), `intrinsics_view.py`, `settings.py`, `board.py` (target e rilevamento), `sources.py`, `gui.py`.
 
 ## Eseguibile e CI
 

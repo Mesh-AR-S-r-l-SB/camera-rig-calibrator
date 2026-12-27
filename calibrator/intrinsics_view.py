@@ -1,0 +1,93 @@
+"""Riquadro con i valori di calibrazione correnti."""
+from __future__ import annotations
+
+import math
+
+from PySide6 import QtCore, QtWidgets
+
+from . import core
+
+COEFFS = {
+    "plumb_bob": ("k1", "k2", "p1", "p2", "k3"),
+    "rational_polynomial": ("k1", "k2", "p1", "p2", "k3", "k4", "k5", "k6"),
+    "equidistant": ("k1", "k2", "k3", "k4"),
+}
+
+
+def rms_color(rms: float) -> str:
+    return "#43a047" if rms < 0.5 else "#fb8c00" if rms < 1.0 else "#e53935"
+
+
+def _value(caption: str) -> tuple[QtWidgets.QVBoxLayout, QtWidgets.QLabel]:
+    """Didascalia piccola con sotto il valore."""
+    title = QtWidgets.QLabel(caption)
+    title.setStyleSheet("color:gray;font-size:11px;")
+    value = QtWidgets.QLabel("—")
+    value.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+    value.setStyleSheet("font-size:14px;")
+    box = QtWidgets.QVBoxLayout()
+    box.setSpacing(0)
+    box.addWidget(title)
+    box.addWidget(value)
+    return box, value
+
+
+class IntrinsicsView(QtWidgets.QGroupBox):
+    def __init__(self):
+        super().__init__("Intrinseci")
+        layout = QtWidgets.QVBoxLayout(self)
+        self.state = QtWidgets.QLabel(wordWrap=True)
+        layout.addWidget(self.state)
+
+        summary = QtWidgets.QHBoxLayout()
+        box, self.rms = _value("RMS riproiezione")
+        summary.addLayout(box, 1)
+        box, self.linear = _value("Errore di linearità")
+        summary.addLayout(box, 1)
+        box, self.views = _value("Viste usate")
+        summary.addLayout(box, 1)
+        layout.addLayout(summary)
+
+        grid = QtWidgets.QGridLayout()
+        self.matrix = []
+        for i, caption in enumerate(("fx", "fy", "cx", "cy")):
+            box, value = _value(caption)
+            grid.addLayout(box, 0, i)
+            self.matrix.append(value)
+        self.coeffs = []
+        for i in range(8):
+            box, value = _value("")
+            grid.addLayout(box, 1 + i // 4, i % 4)
+            self.coeffs.append((box.itemAt(0).widget(), value))
+        layout.addLayout(grid)
+        self.clear()
+
+    def clear(self):
+        self.set_state("In attesa di campioni")
+        for label in (self.rms, self.linear, self.views, *self.matrix):
+            label.setText("—")
+        self.rms.setStyleSheet("font-size:22px;font-weight:bold;")
+        for caption, value in self.coeffs:
+            caption.hide()
+            value.hide()
+
+    def set_state(self, text: str):
+        self.state.setText(text)
+
+    def set_values(self, calib: core.Calibration, linear: float = math.nan, views: str = "—"):
+        self.rms.setText(f"{calib.rms:.3f} px" if math.isfinite(calib.rms) else "—")
+        self.rms.setStyleSheet(
+            f"font-size:22px;font-weight:bold;color:{rms_color(calib.rms)};")
+        self.linear.setText(f"{linear:.3f} px" if math.isfinite(linear) else "—")
+        self.views.setText(views)
+        K = calib.K
+        for label, v in zip(self.matrix, (K[0, 0], K[1, 1], K[0, 2], K[1, 2])):
+            label.setText(f"{v:.1f}")
+        names = COEFFS.get(calib.model, ())
+        for i, (caption, value) in enumerate(self.coeffs):
+            used = i < min(len(names), calib.D.size)
+            caption.setVisible(used)
+            value.setVisible(used)
+            if used:
+                caption.setText(names[i])
+                value.setText(f"{calib.D.flat[i]:.4f}")

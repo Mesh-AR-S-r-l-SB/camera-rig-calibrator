@@ -4,24 +4,28 @@ from __future__ import annotations
 import os
 import sys
 import threading
+from datetime import datetime
 
 import cv2
 import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from . import core
+from . import core, rig, settings, theme
 from .board import ARUCO_DICTS, PATTERNS, Board, Detection, Detector, board_svg
-from .sources import CameraSource, FolderSource, Source, VideoSource
+from .intrinsics_view import IntrinsicsView
+from .rig_page import RigPage
+from .sources import CameraSource
 
 
 class CaptureWorker(QtCore.QThread):
-    """Legge i frame e cerca il target; attende che la GUI abbia finito con il frame."""
-    frame_ready = QtCore.Signal(object, object)
+    """Apre la camera, legge i frame e cerca il target; attende che la GUI abbia finito."""
+    frame_ready = QtCore.Signal(object, object, object)  # frame, rilevamento, target
     ended = QtCore.Signal(str)
 
-    def __init__(self, source: Source, board: Board):
+    def __init__(self, source: str, width: int, height: int, board: Board | None):
         super().__init__()
-        self.source, self.board = source, board
+        self.args = (source, width, height)
+        self.board = board  # la GUI può cambiarlo mentre si acquisisce
         self._ack = threading.Event()
         self._stop = False
 
@@ -34,23 +38,29 @@ class CaptureWorker(QtCore.QThread):
 
     def run(self):
         message = ""
+        source = None
         try:
-            detector = Detector(self.board)
+            source = CameraSource(*self.args)
+            board = detector = None
             while not self._stop:
-                frame = self.source.read()
+                frame = source.read()
                 if frame is None:
-                    message = "Sorgente terminata" if not self.source.live else "Camera non disponibile"
+                    message = "Camera non disponibile"
                     break
-                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                if self.board != board:
+                    board = self.board
+                    detector = Detector(board) if board else None
+                det = detector.detect(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)) if detector else None
                 self._ack.clear()
-                self.frame_ready.emit(frame, detector.detect(gray))
+                self.frame_ready.emit(frame, det, board)
                 while not self._ack.wait(0.05):
                     if self._stop:
                         break
         except Exception as exc:  # noqa: BLE001 - mostrato all'utente
             message = f"Errore: {exc}"
         finally:
-            self.source.close()
+            if source:
+                source.close()
         self.ended.emit(message)
 
 
@@ -58,8 +68,9 @@ class CalibrationThread(QtCore.QThread):
     done = QtCore.Signal(object, float)
     failed = QtCore.Signal(str)
 
-    def __init__(self, board, samples, size, model, reject):
+    def __init__(self, generation, board, samples, size, model, reject):
         super().__init__()
+        self.generation = generation  # i risultati di campioni azzerati si scartano
         self.args = (board, samples, size, model, reject)
 
     def run(self):
@@ -75,12 +86,16 @@ class CalibrationThread(QtCore.QThread):
 
 class VideoLabel(QtWidgets.QLabel):
     def __init__(self):
-        super().__init__("Avvia una sorgente per iniziare")
+        super().__init__()
         self.setAlignment(QtCore.Qt.AlignCenter)
         self.setMinimumSize(480, 360)
         self.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Ignored)
-        self.setStyleSheet("background:#202020;color:#aaa;")
+        self.setStyleSheet("background:#09090b;color:#9f9fa9;")
+        self.clear_frame()
+
+    def clear_frame(self, text: str = "Apertura della camera…"):
         self._pix: QtGui.QPixmap | None = None
+        self.setText(text)
 
     def show_bgr(self, bgr: np.ndarray):
         rgb = np.ascontiguousarray(bgr[:, :, ::-1])
@@ -127,60 +142,77 @@ class MainWindow(QtWidgets.QMainWindow):
         self.maps = None
         self.coverage: np.ndarray | None = None
         self.prev_corners: np.ndarray | None = None
-        self.live = False
-        self.auto_done_at = 0
+        self.camera = ""          # camera del rig in calibrazione
+        self.entry: dict = {}     # i suoi dati nel file del rig
+        self.unsaved = False      # campioni non ancora salvati nel rig
+        self.from_file = False    # self.calib è quella salvata, non di questa sessione
+        self.generation = 0       # cambia quando i campioni vengono azzerati
+        self.stale = False        # ci sono campioni non ancora calibrati
+        self.settings_path = settings.default_path()
         self._build_ui()
-        self.statusBar().addPermanentWidget(QtWidgets.QLabel(f"{APP_NAME} · {ORG_NAME}  "))
-        self.menuBar().addMenu("?").addAction("Informazioni su…", self._about)
+        self._load_settings()
+        self._connect_settings()
+        logo = theme.company_logo(resource_path("mesh-ar.svg"), 22)
+        logo.setContentsMargins(0, 2, 8, 4)
+        self.statusBar().addPermanentWidget(logo)
         self.resize(1250, 780)
+        self.rig_page.reload()
 
     def _about(self):
-        box = QtWidgets.QMessageBox(self)
-        box.setWindowTitle("Informazioni")
-        box.setIconPixmap(QtGui.QPixmap(resource_path("logo.png")).scaled(
-            96, 96, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation))
-        box.setText(f"<b>{APP_NAME}</b><br>Sviluppato da <b>{ORG_LEGAL}</b><br>"
-                    f"Via Nino Dall'Oro 6, 26900 Lodi (LO) · P.IVA 14970200961<br>"
-                    f'<a href="{ORG_SITE}">mesh-ar.dev</a><br>© 2026 {ORG_LEGAL}')
-        box.setTextFormat(QtCore.Qt.RichText)
-        box.exec()
+        """Colonna centrata: l'app sopra, la società che la firma sotto."""
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle("Informazioni")
+        column = QtWidgets.QVBoxLayout(dialog)
+        column.setContentsMargins(40, 28, 40, 20)
+        column.setSpacing(0)
+        column.setSizeConstraint(QtWidgets.QLayout.SetFixedSize)
+
+        def add(widget, space: int = 0):
+            column.addSpacing(space)
+            column.addWidget(widget, 0, QtCore.Qt.AlignHCenter)
+
+        def label(text: str, style: str = "") -> QtWidgets.QLabel:
+            widget = QtWidgets.QLabel(text)
+            widget.setAlignment(QtCore.Qt.AlignCenter)
+            widget.setStyleSheet(style)
+            return widget
+
+        icon = QtWidgets.QLabel()
+        ratio = self.devicePixelRatioF()
+        pixmap = QtGui.QPixmap(resource_path("logo.png")).scaled(
+            round(88 * ratio), round(88 * ratio),
+            QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
+        pixmap.setDevicePixelRatio(ratio)
+        icon.setPixmap(pixmap)
+        add(icon)
+        add(label(APP_NAME, "font-size:20px;font-weight:bold;"), 8)
+
+        line = QtWidgets.QFrame()
+        line.setFixedSize(260, 1)
+        line.setStyleSheet("background:palette(button);")
+        add(line, 20)
+
+        small = "font-size:11px;color:palette(mid);"
+        add(label("Sviluppato da", small), 18)
+        add(theme.company_logo(resource_path("mesh-ar.svg"), 36), 8)
+        add(label("Via Nino Dall'Oro 6, 26900 Lodi (LO)<br>"
+                  "P.IVA 14970200961", small), 12)
+        link = label(f'<a href="{ORG_SITE}">mesh-ar.dev</a>')
+        link.setOpenExternalLinks(True)
+        add(link, 10)
+        add(label(f"© 2026 {ORG_LEGAL}", small), 18)
+
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok)
+        buttons.setCenterButtons(True)
+        buttons.accepted.connect(dialog.accept)
+        column.addSpacing(16)
+        column.addWidget(buttons)
+        dialog.exec()
 
     # ---------------------------------------------------------------- UI
     def _build_ui(self):
         self.video = VideoLabel()
         side = QtWidgets.QVBoxLayout()
-
-        # Sorgente
-        src = QtWidgets.QGroupBox("Sorgente")
-        f = QtWidgets.QFormLayout(src)
-        self.src_type = QtWidgets.QComboBox()
-        self.src_type.addItems(["Camera", "Video", "Cartella di immagini"])
-        self.src_type.currentIndexChanged.connect(self._src_type_changed)
-        self.src_edit = QtWidgets.QLineEdit("0")
-        self.src_edit.setToolTip("Indice camera (0, 1, ...), URL RTSP/HTTP, o percorso")
-        browse = QtWidgets.QToolButton(text="…")
-        browse.clicked.connect(self._browse)
-        row = QtWidgets.QHBoxLayout()
-        row.addWidget(self.src_edit)
-        row.addWidget(browse)
-        self.res_w = QtWidgets.QSpinBox(maximum=7680, specialValueText="auto")
-        self.res_h = QtWidgets.QSpinBox(maximum=4320, specialValueText="auto")
-        self.res_w.setValue(1280)
-        self.res_h.setValue(720)
-        res = QtWidgets.QHBoxLayout()
-        res.addWidget(self.res_w)
-        res.addWidget(QtWidgets.QLabel("×"))
-        res.addWidget(self.res_h)
-        self.res_row = QtWidgets.QWidget()
-        self.res_row.setLayout(res)
-        res.setContentsMargins(0, 0, 0, 0)
-        f.addRow("Tipo", self.src_type)
-        f.addRow("Origine", row)
-        f.addRow("Risoluzione", self.res_row)
-        self.start_btn = QtWidgets.QPushButton("Avvia")
-        self.start_btn.clicked.connect(self._toggle_run)
-        f.addRow(self.start_btn)
-        side.addWidget(src)
 
         # Target
         tgt = QtWidgets.QGroupBox("Target")
@@ -198,20 +230,26 @@ class MainWindow(QtWidgets.QMainWindow):
         self.dict_combo = QtWidgets.QComboBox()
         self.dict_combo.addItems(ARUCO_DICTS)
         self.dict_combo.setCurrentText("DICT_5X5_250")
-        self.cols_label = QtWidgets.QLabel()
-        self.rows_label = QtWidgets.QLabel()
-        f.addRow("Tipo", self.pattern)
-        f.addRow(self.cols_label, self.cols)
-        f.addRow(self.rows_label, self.rows)
-        f.addRow("Lato / passo", self.square)
-        self.marker_row = (QtWidgets.QLabel("Marker"), self.marker)
-        self.dict_row = (QtWidgets.QLabel("Dizionario"), self.dict_combo)
-        f.addRow(*self.marker_row)
-        f.addRow(*self.dict_row)
-        gen = QtWidgets.QPushButton("Genera target stampabile (SVG)…")
+        gen = QtWidgets.QPushButton("SVG…")
+        gen.setToolTip("Genera target stampabile (SVG)")
         gen.clicked.connect(self._export_board)
-        f.addRow(gen)
-        self.target_form = f
+        kind = QtWidgets.QHBoxLayout()
+        kind.addWidget(self.pattern, 1)
+        kind.addWidget(gen)
+        grid = QtWidgets.QHBoxLayout()
+        grid.addWidget(self.cols, 1)
+        grid.addWidget(QtWidgets.QLabel("×"))
+        grid.addWidget(self.rows, 1)
+        sizes = QtWidgets.QHBoxLayout()
+        sizes.addWidget(self.square, 1)
+        sizes.addWidget(self.marker, 1)
+        self.grid_label = QtWidgets.QLabel()
+        self.size_label = QtWidgets.QLabel()
+        self.dict_row = (QtWidgets.QLabel("Dizionario"), self.dict_combo)
+        f.addRow("Tipo", kind)
+        f.addRow(self.grid_label, grid)
+        f.addRow(self.size_label, sizes)
+        f.addRow(*self.dict_row)
         side.addWidget(tgt)
         self._pattern_changed()
 
@@ -221,50 +259,43 @@ class MainWindow(QtWidgets.QMainWindow):
         self.model = QtWidgets.QComboBox()
         for key, label in core.MODELS.items():
             self.model.addItem(label, key)
-        self.name_edit = QtWidgets.QLineEdit("camera")
+        self.model.setCurrentIndex(self.model.findData("rational_polynomial"))
         self.accept_all = QtWidgets.QCheckBox("Accetta tutte le viste (no filtro diversità)")
         self.reject = QtWidgets.QCheckBox("Scarta automaticamente le viste anomale")
         self.reject.setChecked(True)
-        self.auto = QtWidgets.QCheckBox("Calibra automaticamente a copertura completa")
-        self.auto.setChecked(True)
         self.speed = QtWidgets.QDoubleSpinBox(decimals=1, minimum=0, maximum=100,
                                               value=4.0, suffix=" px")
         self.speed.setToolTip("Movimento massimo del target tra due frame (0 = disattivato). "
-                              "Evita campioni mossi con camere live.")
+                              "Evita campioni mossi.")
         f.addRow("Modello", self.model)
-        f.addRow("Nome camera", self.name_edit)
-        f.addRow("Max movimento", self.speed)
-        f.addRow(self.accept_all)
-        f.addRow(self.reject)
-        f.addRow(self.auto)
+        advanced = QtWidgets.QWidget(visible=False)
+        adv = QtWidgets.QFormLayout(advanced)
+        adv.setContentsMargins(0, 0, 0, 0)
+        adv.addRow("Max movimento", self.speed)
+        adv.addRow(self.accept_all)
+        adv.addRow(self.reject)
+        toggle = QtWidgets.QToolButton(text="Avanzate", checkable=True, autoRaise=True)
+        toggle.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
+        toggle.setArrowType(QtCore.Qt.RightArrow)
+        toggle.toggled.connect(advanced.setVisible)
+        toggle.toggled.connect(lambda on: toggle.setArrowType(
+            QtCore.Qt.DownArrow if on else QtCore.Qt.RightArrow))
+        f.addRow(toggle)
+        f.addRow(advanced)
         side.addWidget(opt)
 
         # Progresso
-        prog = QtWidgets.QGroupBox("Copertura")
-        v = QtWidgets.QVBoxLayout(prog)
+        self.coverage_box = QtWidgets.QGroupBox()
+        g = QtWidgets.QGridLayout(self.coverage_box)
         self.bars = []
-        for name in core.PARAM_NAMES:
+        for i, name in enumerate(core.PARAM_NAMES):
             bar = QtWidgets.QProgressBar(maximum=100, format=f"{name}  %p%")
             bar.setTextVisible(True)
-            v.addWidget(bar)
+            g.addWidget(bar, i // 2, i % 2)
             self.bars.append(bar)
-        self.count_label = QtWidgets.QLabel()
-        v.addWidget(self.count_label)
-        side.addWidget(prog)
+        side.addWidget(self.coverage_box)
 
-        # Azioni
-        buttons = QtWidgets.QHBoxLayout()
-        self.calib_btn = QtWidgets.QPushButton("CALIBRA")
-        self.save_btn = QtWidgets.QPushButton("SALVA")
-        self.reset_btn = QtWidgets.QPushButton("Azzera")
-        self.calib_btn.clicked.connect(self._calibrate)
-        self.save_btn.clicked.connect(self._save)
-        self.reset_btn.clicked.connect(self._reset)
-        for b in (self.calib_btn, self.save_btn, self.reset_btn):
-            buttons.addWidget(b)
-        side.addLayout(buttons)
-
-        self.undistort = QtWidgets.QCheckBox("Anteprima rettificata")
+        self.undistort = QtWidgets.QCheckBox("Anteprima rettificata", checked=True)
         self.undistort.toggled.connect(lambda _: self._rebuild_maps())
         self.alpha = QtWidgets.QSlider(QtCore.Qt.Horizontal, minimum=0, maximum=100)
         self.alpha.valueChanged.connect(lambda _: self._rebuild_maps())
@@ -274,73 +305,221 @@ class MainWindow(QtWidgets.QMainWindow):
         alpha_row.addWidget(self.alpha)
         side.addLayout(alpha_row)
 
-        self.result = QtWidgets.QPlainTextEdit(readOnly=True)
-        self.result.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
-        side.addWidget(self.result, 1)
+        self.intrinsics = IntrinsicsView()
+        side.addWidget(self.intrinsics)
+        side.addStretch(1)
 
         panel = QtWidgets.QWidget()
         panel.setLayout(side)
         scroll = QtWidgets.QScrollArea(widgetResizable=True)
         scroll.setWidget(panel)
-        scroll.setFixedWidth(400)
+
+        # Intestazione e azioni restano fisse, sopra e sotto la parte che scorre
+        header = QtWidgets.QHBoxLayout()
+        self.back_btn = QtWidgets.QPushButton("← Rig")
+        self.back_btn.clicked.connect(self._back)
+        self.camera_label = QtWidgets.QLabel()
+        self.camera_label.setTextFormat(QtCore.Qt.PlainText)
+        self.camera_label.setStyleSheet("font-size:16px;font-weight:bold;")
+        self.retry_btn = QtWidgets.QPushButton("Riprova")
+        self.retry_btn.clicked.connect(self._start_worker)
+        header.addWidget(self.back_btn)
+        header.addWidget(self.camera_label, 1)
+        header.addWidget(self.retry_btn)
+
+        buttons = QtWidgets.QHBoxLayout()
+        self.reset_btn = QtWidgets.QPushButton("Azzera")
+        self.reset_btn.clicked.connect(self._restart)
+        self.save_btn = QtWidgets.QPushButton("SALVA")
+        self.save_btn.setToolTip("Salva nel file del rig (quando le 4 barre sono al 100%)")
+        self.save_btn.clicked.connect(self._save)
+        buttons.addWidget(self.reset_btn)
+        buttons.addWidget(self.save_btn, 1)
+
+        right = QtWidgets.QWidget()
+        right.setFixedWidth(420)
+        column = QtWidgets.QVBoxLayout(right)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.addLayout(header)
+        column.addWidget(scroll, 1)
+        column.addLayout(buttons)
+
         splitter = QtWidgets.QHBoxLayout()
         central = QtWidgets.QWidget()
         splitter.addWidget(self.video, 1)
-        splitter.addWidget(scroll)
+        splitter.addWidget(right)
         central.setLayout(splitter)
-        self.setCentralWidget(central)
+        self.calib_page = central
+        self.rig_page = RigPage()
+        self.rig_page.calibrate_requested.connect(self._open_camera)
+        self.rig_page.about_requested.connect(self._about)
+        self.pages = QtWidgets.QStackedWidget()
+        self.pages.addWidget(self.rig_page)
+        self.pages.addWidget(self.calib_page)
+        self.setCentralWidget(self.pages)
         self.statusBar().showMessage("Pronto")
-        self._src_type_changed()
         self._update_ui()
 
     def _pattern_changed(self):
         pattern = self.pattern.currentData()
-        names = {"charuco": ("Quadrati orizzontali", "Quadrati verticali"),
-                 "chessboard": ("Angoli interni (col.)", "Angoli interni (righe)")}
-        c, r = names.get(pattern, ("Cerchi per riga", "Righe di cerchi"))
-        self.cols_label.setText(c)
-        self.rows_label.setText(r)
+        names = {"charuco": "Quadrati", "chessboard": "Angoli interni"}
+        self.grid_label.setText(names.get(pattern, "Cerchi"))
+        self.cols.setToolTip("Orizzontali (colonne)")
+        self.rows.setToolTip("Verticali (righe)")
         charuco = pattern == "charuco"
-        for w in (*self.marker_row, *self.dict_row):
+        self.size_label.setText("Lato / marker" if charuco else "Lato / passo")
+        self.square.setToolTip("Lato del quadrato" if charuco else "Lato / passo")
+        self.marker.setToolTip("Lato del marker")
+        for w in (self.marker, *self.dict_row):
             w.setVisible(charuco)
         if charuco and self.cols.value() == 9 and self.rows.value() == 6:
             self.cols.setValue(7)
             self.rows.setValue(5)
 
-    def _src_type_changed(self):
-        kind = self.src_type.currentIndex()
-        self.res_row.setVisible(kind == 0)
-        self.src_edit.setText("0" if kind == 0 else "")
-        self.accept_all.setChecked(kind != 0)
-
-    def _browse(self):
-        kind = self.src_type.currentIndex()
-        if kind == 1:
-            path, _ = QtWidgets.QFileDialog.getOpenFileName(
-                self, "Video", "", "Video (*.mp4 *.avi *.mov *.mkv);;Tutti (*)")
-        elif kind == 2:
-            path = QtWidgets.QFileDialog.getExistingDirectory(self, "Cartella immagini")
-        else:
-            return
-        if path:
-            self.src_edit.setText(path)
-
     def _update_ui(self):
-        running = self.worker is not None
-        self.start_btn.setText("Ferma" if running else "Avvia")
-        for w in (self.src_type, self.src_edit, self.res_row, self.pattern, self.cols,
-                  self.rows, self.square, self.marker, self.dict_combo):
-            w.setEnabled(not running)
-        busy = self.calib_thread is not None
-        self.calib_btn.setEnabled(len(self.db) >= 3 and not busy)
-        self.calib_btn.setStyleSheet(
-            "font-weight:bold;background:#2e7d32;color:white;" if self.db.good_enough() else "")
-        self.save_btn.setEnabled(self.calib is not None)
-        self.undistort.setEnabled(self.calib is not None)
-        self.alpha.setEnabled(self.calib is not None)
+        full = all(v >= 1.0 for v in self.db.progress())
+        ready = full and self.calib is not None and not self.from_file
+        self.save_btn.setEnabled(ready)
+        self.save_btn.setStyleSheet(
+            "font-weight:bold;background:palette(highlight);"
+            "color:palette(highlighted-text);" if ready else "")
         for bar, value in zip(self.bars, self.db.progress()):
             bar.setValue(int(value * 100))
-        self.count_label.setText(f"Campioni: {len(self.db)}")
+        self.coverage_box.setTitle(f"Copertura · {len(self.db)} campioni")
+
+    # ------------------------------------------------------- Impostazioni
+    def _setting_widgets(self) -> dict:
+        # L'ordine conta: il tipo di target va impostato prima delle sue dimensioni.
+        return {"pattern": self.pattern, "cols": self.cols, "rows": self.rows,
+                "square_mm": self.square, "marker_mm": self.marker,
+                "dictionary": self.dict_combo, "model": self.model,
+                "max_speed_px": self.speed, "accept_all": self.accept_all,
+                "reject_outliers": self.reject}
+
+    def _load_settings(self):
+        stored = settings.load(self.settings_path)
+        for key, widget in self._setting_widgets().items():
+            if key not in stored:
+                continue
+            value = stored[key]
+            try:
+                if isinstance(widget, QtWidgets.QComboBox):
+                    index = (widget.findData(value) if widget.itemData(0) is not None
+                             else widget.findText(str(value)))
+                    if index >= 0:
+                        widget.setCurrentIndex(index)
+                elif isinstance(widget, QtWidgets.QCheckBox):
+                    widget.setChecked(bool(value))
+                else:
+                    widget.setValue(type(widget.value())(value))
+            except (TypeError, ValueError):
+                pass  # valore non valido: resta il predefinito
+
+    def _connect_settings(self):
+        for key, widget in self._setting_widgets().items():
+            if isinstance(widget, QtWidgets.QComboBox):
+                signal = widget.currentIndexChanged
+            elif isinstance(widget, QtWidgets.QCheckBox):
+                signal = widget.toggled
+            else:
+                widget.setKeyboardTracking(False)  # non a ogni cifra digitata
+                signal = widget.valueChanged
+            signal.connect(lambda *_, k=key: self._setting_changed(k))
+
+    def _setting_changed(self, key: str):
+        values = {}
+        for name, widget in self._setting_widgets().items():
+            if isinstance(widget, QtWidgets.QComboBox):
+                data = widget.currentData()
+                values[name] = widget.currentText() if data is None else data
+            elif isinstance(widget, QtWidgets.QCheckBox):
+                values[name] = widget.isChecked()
+            else:
+                values[name] = widget.value()
+        try:
+            settings.save(self.settings_path, values)
+        except OSError as exc:
+            self.statusBar().showMessage(f"Impostazioni non salvate: {exc}")
+        if key in ("model", "reject_outliers"):
+            if self.db.samples:
+                self.stale = True
+                self._calibrate()
+        elif key not in ("max_speed_px", "accept_all") and self.worker:
+            self._apply_board()
+
+    def _apply_board(self):
+        """Usa il target impostato; se è cambiato, i campioni raccolti non valgono più."""
+        try:
+            board = self._make_board()
+            Detector(board)  # valida la configurazione
+        except Exception as exc:  # noqa: BLE001
+            board = None
+            self.statusBar().showMessage(f"Target non valido: {exc}")
+        if board != self.board:
+            self.board = board
+            self._restart()
+        if self.worker:
+            self.worker.board = board
+
+    # --------------------------------------------------------- Navigazione
+    def _open_camera(self, name: str, entry: dict):
+        self.camera, self.entry = name, entry
+        self.camera_label.setText(name)
+        self.setWindowTitle(f"{name} - Intrinsics Calibrator - Mesh AR")
+        self.board = None
+        self.undistort.setChecked(True)
+        self._restart()
+        self.pages.setCurrentWidget(self.calib_page)
+        self._start_worker()
+
+    def _restart(self):
+        """Azzera i campioni e torna alla calibrazione salvata, se c'è."""
+        self._reset()
+        if "camera_matrix" not in self.entry:
+            return
+        try:
+            self.calib = core.from_camera_info(self.entry)
+        except (KeyError, TypeError, ValueError):
+            return
+        self.from_file = True
+        self.intrinsics.set_values(self.calib)
+        self.intrinsics.set_state("Calibrazione salvata nel rig")
+        self._rebuild_maps()
+
+    def _start_worker(self):
+        if self.worker:
+            return
+        self.retry_btn.hide()
+        self.video.clear_frame()
+        self.statusBar().showMessage("Apertura della camera…")
+        self.prev_corners = None
+        width, height = rig.resolution(self.entry)
+        self.worker = CaptureWorker(str(self.entry.get("source", "0")), width, height, None)
+        self.worker.frame_ready.connect(self._on_frame)
+        self.worker.ended.connect(self._on_ended)
+        self._apply_board()
+        self.worker.start()
+
+    def _back(self):
+        if self.unsaved and QtWidgets.QMessageBox.question(
+                self, "Dati non salvati",
+                f"Uscire senza salvare? I campioni di «{self.camera}» andranno persi."
+        ) != QtWidgets.QMessageBox.Yes:
+            return
+        self._stop_worker()
+        self._reset()
+        self.setWindowTitle("Intrinsics Calibrator - Mesh AR")
+        self.statusBar().showMessage("Pronto")
+        self.rig_page.reload(select=self.camera)
+        self.pages.setCurrentWidget(self.rig_page)
+
+    def _stop_worker(self):
+        worker, self.worker = self.worker, None
+        if worker:
+            worker.frame_ready.disconnect(self._on_frame)
+            worker.ended.disconnect(self._on_ended)
+            worker.stop()
+            worker.wait()
 
     # ------------------------------------------------------- Acquisizione
     def _make_board(self) -> Board:
@@ -348,52 +527,24 @@ class MainWindow(QtWidgets.QMainWindow):
                      self.square.value() / 1000, self.marker.value() / 1000,
                      self.dict_combo.currentText())
 
-    def _toggle_run(self):
-        if self.worker:
-            self.worker.stop()
-            return
-        try:
-            board = self._make_board()
-            Detector(board)  # valida la configurazione
-            kind, text = self.src_type.currentIndex(), self.src_edit.text().strip()
-            if not text:
-                raise ValueError("Indica la sorgente")
-            if kind == 0:
-                source = CameraSource(text, self.res_w.value(), self.res_h.value())
-            elif kind == 1:
-                source = VideoSource(text)
-            else:
-                source = FolderSource(text)
-        except Exception as exc:  # noqa: BLE001
-            QtWidgets.QMessageBox.warning(self, "Impossibile avviare", str(exc))
-            return
-        if board != self.board:
-            self._reset()
-        self.board, self.live = board, source.live
-        self.prev_corners = None
-        self.worker = CaptureWorker(source, board)
-        self.worker.frame_ready.connect(self._on_frame)
-        self.worker.ended.connect(self._on_ended)
-        self.worker.start()
-        self._update_ui()
-
     def _on_ended(self, message: str):
         if self.worker:
             self.worker.wait()
             self.worker = None
-        self.statusBar().showMessage(message or "Fermato")
-        self._update_ui()
+        self.video.clear_frame(message or "Camera chiusa")
+        self.statusBar().showMessage(message or "Camera chiusa")
+        self.retry_btn.show()
 
-    def _on_frame(self, frame: np.ndarray, det: Detection | None):
+    def _on_frame(self, frame: np.ndarray, det: Detection | None, board: Board | None):
         worker = self.worker
+        if worker is None:  # frame in coda dopo l'uscita dalla pagina
+            return
         try:
-            self._process(frame, det)
+            # un rilevamento fatto col target precedente va ignorato
+            self._process(frame, det if board == self.board else None)
         except Exception as exc:  # noqa: BLE001
             self.statusBar().showMessage(f"Errore: {exc}")
-            if worker:
-                worker.stop()
-        if worker:
-            worker.ack()
+        worker.ack()
 
     def _process(self, frame: np.ndarray, det: Detection | None):
         view = frame.copy()
@@ -401,14 +552,14 @@ class MainWindow(QtWidgets.QMainWindow):
             self.coverage = np.zeros(frame.shape[:2], np.uint8)
         view[self.coverage > 0] = (0.75 * view[self.coverage > 0]
                                    + 0.25 * np.array((0, 200, 0))).astype(np.uint8)
-        message = "Target non rilevato"
+        message = "Target non rilevato" if self.board else "Target non valido"
         if det is not None:
             self._draw(view, det)
             message = self._try_add(frame, det)
         else:
             self.prev_corners = None
         self.statusBar().showMessage(message)
-        if self.maps is not None and self.undistort.isChecked():
+        if self.maps is not None and self.calib.image_size == (frame.shape[1], frame.shape[0]):
             view = cv2.remap(view, *self.maps, cv2.INTER_LINEAR)
         self.video.show_bgr(view)
 
@@ -424,7 +575,7 @@ class MainWindow(QtWidgets.QMainWindow):
         max_speed = self.speed.value()
         pts = det.corners.reshape(-1, 2)
         prev, self.prev_corners = self.prev_corners, pts
-        if self.live and max_speed > 0 and (
+        if max_speed > 0 and (
                 prev is None or prev.shape != pts.shape
                 or np.linalg.norm(pts - prev, axis=1).mean() > max_speed):
             return "Target rilevato - tieni fermo"
@@ -434,78 +585,84 @@ class MainWindow(QtWidgets.QMainWindow):
             return "Target rilevato - posizione già acquisita, spostalo o inclinalo"
         hull = cv2.convexHull(pts.astype(np.int32))
         cv2.fillConvexPoly(self.coverage, hull, 255)
+        self.unsaved = self.stale = True
         self._update_ui()
-        self._maybe_auto()
+        self._calibrate()
         return f"Campione {len(self.db)} acquisito"
-
-    def _maybe_auto(self):
-        if (self.auto.isChecked() and self.db.good_enough() and self.calib_thread is None
-                and len(self.db) >= self.auto_done_at + 5):
-            self.auto_done_at = len(self.db)
-            self._calibrate()
 
     # ------------------------------------------------------ Calibrazione
     def _calibrate(self):
-        if self.calib_thread or len(self.db) < 3:
+        """Calibra sui campioni attuali; se è già in corso, riparte appena finisce."""
+        if self.calib_thread or not self.stale or len(self.db) < 3:
             return
-        self.statusBar().showMessage("Calibrazione in corso…")
+        self.stale = False
         self.calib_thread = CalibrationThread(
-            self.board, list(self.db.samples), self.db.image_size,
+            self.generation, self.board, list(self.db.samples), self.db.image_size,
             self.model.currentData(), self.reject.isChecked())
         self.calib_thread.done.connect(self._calib_done)
         self.calib_thread.failed.connect(self._calib_failed)
+        self.intrinsics.set_state("Calibrazione in corso…")
         self.calib_thread.start()
-        self._update_ui()
 
-    def _finish_calib_thread(self):
+    def _finish_calib_thread(self) -> bool:
+        """True se il risultato riguarda ancora i campioni attuali."""
         thread, self.calib_thread = self.calib_thread, None
-        if thread:
-            thread.wait()
+        thread.wait()
+        return thread.generation == self.generation
 
     def _calib_failed(self, message: str):
-        self._finish_calib_thread()
-        self.statusBar().showMessage("Calibrazione fallita")
-        self.result.setPlainText(f"Calibrazione fallita:\n{message}")
-        self._update_ui()
+        if self._finish_calib_thread():
+            self.intrinsics.set_state("Servono viste più varie per calibrare")
+            self.intrinsics.setToolTip(message)
+        self._calibrate()
 
     def _calib_done(self, calib: core.Calibration, lin_err: float):
-        self._finish_calib_thread()
-        self.calib = calib
-        np.set_printoptions(precision=5, suppress=True, linewidth=60)
-        self.result.setPlainText(
-            f"RMS riproiezione: {calib.rms:.4f} px\n"
-            f"Errore di linearità: {lin_err:.4f} px\n"
-            f"Viste usate: {len(calib.used)} / {len(self.db)}"
-            f" (scartate: {len(calib.rejected)})\n\n"
-            f"Modello: {calib.model}\nK =\n{calib.K}\n\nD = {calib.D}\n")
-        self.statusBar().showMessage(f"Calibrazione completata - RMS {calib.rms:.3f} px")
-        self.undistort.setChecked(True)
-        self._rebuild_maps()
-        self._update_ui()
+        if self._finish_calib_thread():
+            self.calib, self.from_file = calib, False
+            total = len(calib.used) + len(calib.rejected)
+            self.intrinsics.set_values(calib, lin_err, f"{len(calib.used)} / {total}")
+            self.intrinsics.set_state("Calibrazione dai campioni attuali")
+            self.intrinsics.setToolTip("")
+            self._rebuild_maps()
+            self._update_ui()
+        self._calibrate()
 
     def _rebuild_maps(self):
-        self.maps = (self.calib.rectify_maps(self.alpha.value() / 100)
-                     if self.calib and self.undistort.isChecked() else None)
+        self.maps = None
+        if self.calib and self.undistort.isChecked():
+            try:
+                self.maps = self.calib.rectify_maps(self.alpha.value() / 100)
+            except cv2.error:
+                pass  # calibrazione ancora troppo grezza: anteprima non rettificata
 
     def _save(self):
-        folder = QtWidgets.QFileDialog.getExistingDirectory(self, "Cartella di destinazione")
-        if not folder:
-            return
+        name = self.camera
         try:
-            out = core.save_results(folder, self.calib, self.board, self.db.samples,
-                                    self.name_edit.text().strip() or "camera",
-                                    self.alpha.value() / 100)
-        except Exception as exc:  # noqa: BLE001
+            old = rig.load(self.rig_page.path)["cameras"].get(name, {})
+            if "camera_matrix" in old and QtWidgets.QMessageBox.question(
+                    self, "Camera già calibrata", f"Sostituire la calibrazione di «{name}»?"
+            ) != QtWidgets.QMessageBox.Yes:
+                return
+            entry = core.camera_info(self.calib, name, self.alpha.value() / 100)
+            entry["source"] = str(self.entry.get("source", "0"))
+            entry["resolution"] = list(self.calib.image_size)
+            entry["rms"] = self.calib.rms
+            entry["calibrated_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+            rig.put_camera(self.rig_page.path, name, {**old, **entry})
+        except (OSError, ValueError) as exc:
             QtWidgets.QMessageBox.warning(self, "Salvataggio fallito", str(exc))
             return
-        self.statusBar().showMessage(f"Salvato in {out}")
+        self.unsaved = False
+        self._back()
+        self.statusBar().showMessage(f"Calibrazione di «{name}» salvata nel rig")
 
     def _reset(self):
         self.db.clear()
         self.calib = self.maps = self.coverage = self.prev_corners = None
-        self.auto_done_at = 0
-        self.undistort.setChecked(False)
-        self.result.clear()
+        self.unsaved = self.from_file = self.stale = False
+        self.generation += 1
+        self.intrinsics.clear()
+        self.intrinsics.setToolTip("")
         self._update_ui()
 
     def _export_board(self):
@@ -522,9 +679,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.statusBar().showMessage("Stampa al 100% (dimensioni reali) e verifica il lato con un righello")
 
     def closeEvent(self, event):
-        if self.worker:
-            self.worker.stop()
-            self.worker.wait(3000)
+        self._stop_worker()
         if self.calib_thread:
             self.calib_thread.wait(10000)
         super().closeEvent(event)
@@ -535,6 +690,7 @@ def main():
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MeshAR.IntrinsicsCalibrator")
     app = QtWidgets.QApplication(sys.argv)
+    theme.apply(app)
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(ORG_NAME)
     app.setWindowIcon(app_icon())
