@@ -91,8 +91,8 @@ class Detector:
         scale = max(1.0, np.sqrt(gray.size / (640 * 480)))
         small = gray if scale == 1.0 else cv2.resize(
             gray, None, fx=1 / scale, fy=1 / scale, interpolation=cv2.INTER_AREA)
-        flags = (cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE
-                 | cv2.CALIB_CB_FAST_CHECK)
+        # Senza CALIB_CB_FAST_CHECK: scarta scacchiere buone con poca luce o dominanti di colore.
+        flags = cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE
         found, corners = cv2.findChessboardCorners(small, size, flags=flags)
         if not found:
             return None
