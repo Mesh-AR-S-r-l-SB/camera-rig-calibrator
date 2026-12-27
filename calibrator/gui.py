@@ -530,7 +530,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def _restart(self):
         """Resets the samples and goes back to the saved calibration, if any."""
         self._reset()
-        if "camera_matrix" not in self.entry:
+        if "camera_matrix" not in self.entry or rig.source_changed(self.entry):
             return
         try:
             self.calib = core.from_camera_info(self.entry)
@@ -556,11 +556,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.worker.start()
 
     def _back(self):
-        if self.unsaved and QtWidgets.QMessageBox.question(
-                self, tr("Unsaved data"),
-                tr("Leave without saving? The samples of “{name}” will be lost.")
-                .format(name=self.camera)
-        ) != QtWidgets.QMessageBox.Yes:
+        if not self._may_discard():
             return
         self._stop_worker()
         self._reset()
@@ -568,6 +564,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self.statusBar().showMessage(tr("Ready"))
         self.rig_page.reload(select=self.camera)
         self.pages.setCurrentWidget(self.rig_page)
+
+    def _may_discard(self) -> bool:
+        """True if there are no unsaved samples, or the user accepts to lose them."""
+        return not self.unsaved or QtWidgets.QMessageBox.question(
+            self, tr("Unsaved data"),
+            tr("Leave without saving? The samples of “{name}” will be lost.")
+            .format(name=self.camera)
+        ) == QtWidgets.QMessageBox.Yes
 
     def _stop_worker(self):
         worker, self.worker = self.worker, None
@@ -736,6 +740,9 @@ class MainWindow(QtWidgets.QMainWindow):
             self.statusBar().showMessage(tr("Print at 100% (actual size) and check the side with a ruler"))
 
     def closeEvent(self, event):
+        if not self._may_discard():
+            event.ignore()
+            return
         self._stop_worker()
         if self.calib_thread:
             self.calib_thread.wait(10000)

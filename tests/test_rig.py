@@ -62,6 +62,29 @@ def test_extrinsics_dropped_when_setup_changes(tmp_path, changes, kept):
     assert ("extrinsics" in rig.load(path)["cameras"]["b"]) is kept
 
 
+def test_source_change_needs_recalibration(tmp_path):
+    """Changing the source keeps the calibration but asks for a new one, until the old source is restored or the camera is calibrated again."""
+    path = tmp_path / "cameras.yaml"
+    calibrated = {"source": "0", "camera_matrix": {}, "rms": 0.2, "calibrated_at": "2026-12-26"}
+
+    def put(**changes):
+        entry = rig.load(path)["cameras"]["a"]
+        rig.put_camera(path, "a", {**entry, **changes})
+        return rig.load(path)["cameras"]["a"]
+
+    rig.put_camera(path, "a", calibrated)
+    for source in ("1", "2"):
+        entry = put(source=source)
+        assert entry["calibrated_source"] == "0" and "camera_matrix" in entry
+        assert rig.status(entry) == "Needs recalibration"
+        assert rig.status_detail(entry) == "Source changed"
+    entry = put(source="0")
+    assert "calibrated_source" not in entry and rig.status(entry) == "Intrinsics · 0.20 px"
+    put(source="1")
+    entry = put(calibrated_at="2026-12-27")  # calibrated again, on the new source
+    assert "calibrated_source" not in entry and rig.status(entry) == "Intrinsics · 0.20 px"
+
+
 def test_settings_and_stored_calibration(tmp_path):
     """Settings are read back as saved (a corrupt file counts as empty) and a saved calibration reloads identical."""
     path = tmp_path / "calibrator.yaml"

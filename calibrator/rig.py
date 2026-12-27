@@ -2,7 +2,8 @@
 
 Format: `version` and `cameras`, a dictionary name -> camera data:
 `source` and `resolution`, plus, after calibration, the ROS camera_info fields,
-`rms` and `calibrated_at`. Extrinsic calibration adds `extrinsics`, with its own
+`rms` and `calibrated_at`. If the source is changed afterwards, `calibrated_source`
+keeps the one the calibration was made on. Extrinsic calibration adds `extrinsics`, with its own
 `rms`, to every camera it includes.
 """
 from __future__ import annotations
@@ -33,7 +34,7 @@ def status(entry: dict) -> str:
     """The first missing step, or the error of the last completed one."""
     if "camera_matrix" not in entry:
         return tr("To calibrate")
-    if _resolution_changed(entry):
+    if source_changed(entry) or _resolution_changed(entry):
         return tr("Needs recalibration")
     if "extrinsics" in entry:
         label, rms = tr("Calibrated"), entry["extrinsics"].get("rms")
@@ -46,11 +47,29 @@ def status_detail(entry: dict) -> str:
     """Longer explanation of the status, for the tooltip."""
     if "camera_matrix" not in entry:
         return ""
+    if source_changed(entry):
+        return tr("Source changed")
     if _resolution_changed(entry):
         return tr("Resolution changed")
     errors = [(tr("Intrinsics"), entry.get("rms")),
               (tr("Extrinsics"), entry.get("extrinsics", {}).get("rms"))]
     return " · ".join(f"{label} {rms:.2f} px" for label, rms in errors if rms is not None)
+
+
+def source_changed(entry: dict) -> bool:
+    """True if the calibration was made on a source other than the current one."""
+    return "calibrated_source" in entry and entry["calibrated_source"] != str(entry.get("source", "0"))
+
+
+def _track_source(previous: dict, entry: dict) -> dict:
+    """`entry` with `calibrated_source` set only while it differs from `source`."""
+    calibrated = str(previous.get("calibrated_source", previous.get("source", "0")))
+    same_calibration = ("camera_matrix" in entry
+                        and previous.get("calibrated_at") == entry.get("calibrated_at"))
+    entry = {k: v for k, v in entry.items() if k != "calibrated_source"}
+    if same_calibration and str(entry.get("source", "0")) != calibrated:
+        entry["calibrated_source"] = calibrated
+    return entry
 
 
 def _resolution_changed(entry: dict) -> bool:
@@ -98,8 +117,10 @@ def put_camera(path: Path, name: str, entry: dict, old: str | None = None):
     data = load(path)
     cameras = data["cameras"]
     previous = cameras.get(name if old is None else old)
-    if previous is not None and _setup(previous) != _setup(entry):
-        entry = {k: v for k, v in entry.items() if k != "extrinsics"}
+    if previous is not None:
+        if _setup(previous) != _setup(entry):
+            entry = {k: v for k, v in entry.items() if k != "extrinsics"}
+        entry = _track_source(previous, entry)
     if old is not None and old != name:
         if name in cameras:
             raise ValueError(tr("Camera “{name}” already exists").format(name=name))

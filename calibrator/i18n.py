@@ -62,6 +62,7 @@ IT = {
     "Intrinsics": "Intrinseci",
     "Extrinsics": "Estrinseci",
     "Resolution changed": "Risoluzione cambiata",
+    "Source changed": "Origine cambiata",
     "{path} is not valid YAML:\n{error}": "{path} non è uno YAML valido:\n{error}",
     "{path} is not a camera file (version {version})":
         "{path} non è un file di camere (versione {version})",
