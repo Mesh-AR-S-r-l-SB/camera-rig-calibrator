@@ -1,19 +1,24 @@
-"""Calibration target: description, detection and printable generation."""
+"""Calibration target, and what is found of it in an image."""
 from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
+from functools import cached_property
 
 import cv2
 import numpy as np
 
 from ..i18n import tr
-from ..storage.models import ArucoDict, Pattern
-from ..storage.settings import Settings
+from ..models import ArucoDict, Pattern
+
+MIN_CHARUCO = 8  # corners needed to trust a partial view
+
 
 @dataclass(frozen=True)
 class Board:
-    """cols/rows: inner corners (chessboard) or circles; squares for ChArUco.
+    """A calibration target: finds itself in images and draws itself for printing.
+
+    cols/rows: inner corners (chessboard) or circles; squares for ChArUco.
 
     square: square side / circle spacing in metres.
     """
@@ -39,12 +44,6 @@ class Board:
         if self.pattern == Pattern.CHARUCO:
             self.cv_charuco()  # the dictionary must have enough markers
 
-    @classmethod
-    def from_settings(cls, settings: Settings) -> Board:
-        """The target chosen by the user; ValueError if it is not a possible one."""
-        return cls(settings.pattern, settings.cols, settings.rows, settings.square_mm / 1000,
-                   settings.marker_mm / 1000, settings.dictionary)
-
     def object_points(self) -> np.ndarray:
         """3D points (N,3) of the target in its own reference frame (z=0)."""
         if self.pattern == Pattern.CHARUCO:
@@ -58,7 +57,8 @@ class Board:
                     pts[r * self.cols + c] = (c * self.square, r * self.square, 0)
         return pts
 
-    def cv_charuco(self):
+    def cv_charuco(self) -> cv2.aruco.CharucoBoard:
+        """The ChArUco target for OpenCV; ValueError if the dictionary is too small."""
         dictionary = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, self.dictionary))
         if (self.cols * self.rows) // 2 > len(dictionary.bytesList):
             raise ValueError(tr("{dictionary} does not have enough markers for this board").format(
@@ -66,37 +66,23 @@ class Board:
         return cv2.aruco.CharucoBoard((self.cols, self.rows), self.square,
                                       self.marker, dictionary)
 
-
-@dataclass
-class Detection:
-    """Points of the target found in an image."""
-
-    corners: np.ndarray  # (N,1,2) float32, pixels
-    ids: np.ndarray      # (N,) indices into Board.object_points()
-
-
-class Detector:
-    """Finds a given target in grayscale images."""
-
-    MIN_CHARUCO = 8
-
-    def __init__(self, board: Board):
-        self.board = board
-        self._charuco = (cv2.aruco.CharucoDetector(board.cv_charuco())
-                         if board.pattern == Pattern.CHARUCO else None)
-
     def detect(self, gray: np.ndarray) -> Detection | None:
-        if self.board.pattern == Pattern.CHESSBOARD:
+        """The points of the target, None if it is not found."""
+        if self.pattern == Pattern.CHESSBOARD:
             return self._chessboard(gray)
-        if self.board.pattern == Pattern.CHARUCO:
-            return self._detect_charuco(gray)
+        if self.pattern == Pattern.CHARUCO:
+            return self._charuco(gray)
         return self._circles(gray)
 
+    @cached_property
+    def _charuco_detector(self) -> cv2.aruco.CharucoDetector:
+        return cv2.aruco.CharucoDetector(self.cv_charuco())
+
     def _all_ids(self) -> np.ndarray:
-        return np.arange(self.board.cols * self.board.rows)
+        return np.arange(self.cols * self.rows)
 
     def _chessboard(self, gray):
-        size = (self.board.cols, self.board.rows)
+        size = (self.cols, self.rows)
         # Search on a downscaled image to stay responsive, refine at full resolution.
         scale = max(1.0, np.sqrt(gray.size / (640 * 480)))
         small = gray if scale == 1.0 else cv2.resize(
@@ -109,65 +95,82 @@ class Detector:
         corners = (corners + 0.5) * np.float32([gray.shape[1] / small.shape[1],
                                                  gray.shape[0] / small.shape[0]]) - 0.5
         # The refinement window must not include the neighbouring corner.
-        grid = corners.reshape(self.board.rows, self.board.cols, 2)
+        grid = corners.reshape(self.rows, self.cols, 2)
         spacing = min(np.linalg.norm(np.diff(grid, axis=0), axis=2).min(),
                       np.linalg.norm(np.diff(grid, axis=1), axis=2).min())
         win = int(np.clip(spacing / 2 - 1, 2, 11))
         cv2.cornerSubPix(gray, corners, (win, win), (-1, -1),
                          (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 40, 0.001))
-        return Detection(corners.astype(np.float32), self._all_ids())
+        return Detection(self, corners.astype(np.float32), self._all_ids())
 
     def _circles(self, gray):
-        flags = (cv2.CALIB_CB_ASYMMETRIC_GRID if self.board.pattern == Pattern.ACIRCLES
+        flags = (cv2.CALIB_CB_ASYMMETRIC_GRID if self.pattern == Pattern.ACIRCLES
                  else cv2.CALIB_CB_SYMMETRIC_GRID)
         params = cv2.SimpleBlobDetector_Params()
         params.maxArea = gray.size / 20
         found, centers = cv2.findCirclesGrid(
-            gray, (self.board.cols, self.board.rows), flags=flags,
+            gray, (self.cols, self.rows), flags=flags,
             blobDetector=cv2.SimpleBlobDetector_create(params))
         if not found:
             return None
-        return Detection(centers.astype(np.float32), self._all_ids())
+        return Detection(self, centers.astype(np.float32), self._all_ids())
 
-    def _detect_charuco(self, gray):
-        corners, ids, _, _ = self._charuco.detectBoard(gray)
-        if ids is None or len(ids) < self.MIN_CHARUCO:
+    def _charuco(self, gray):
+        corners, ids, _, _ = self._charuco_detector.detectBoard(gray)
+        if ids is None or len(ids) < MIN_CHARUCO:
             return None
         ids = ids.ravel()
         # (Nearly) collinear points make pose estimation degenerate.
-        xy = self.board.object_points()[ids, :2]
-        if np.linalg.matrix_rank(xy - xy.mean(axis=0), tol=self.board.square / 2) < 2:
+        xy = self.object_points()[ids, :2]
+        if np.linalg.matrix_rank(xy - xy.mean(axis=0), tol=self.square / 2) < 2:
             return None
-        return Detection(corners.astype(np.float32), ids)
+        return Detection(self, corners.astype(np.float32), ids)
+
+    def svg(self) -> str:
+        """Printable image, in true millimetres: print at 100% (no 'fit to page')."""
+        s = self.square * 1000.0
+        margin = s
+        body: list[str] = []
+        if self.pattern == Pattern.CHESSBOARD:
+            w, h = (self.cols + 1) * s, (self.rows + 1) * s
+            for r in range(self.rows + 1):
+                for c in range(self.cols + 1):
+                    if (r + c) % 2 == 0:
+                        body.append(f'<rect x="{margin + c * s}" y="{margin + r * s}" '
+                                    f'width="{s}" height="{s}"/>')
+        elif self.pattern == Pattern.CHARUCO:
+            w, h = self.cols * s, self.rows * s
+            px = 200
+            img = self.cv_charuco().generateImage((self.cols * px, self.rows * px))
+            data = base64.b64encode(cv2.imencode(".png", img)[1].tobytes()).decode()
+            body.append(f'<image x="{margin}" y="{margin}" width="{w}" height="{h}" '
+                        f'style="image-rendering:pixelated" href="data:image/png;base64,{data}"/>')
+        else:
+            pts = self.object_points()[:, :2] * 1000.0
+            radius = s * 0.3
+            w, h = pts[:, 0].max() + 2 * radius, pts[:, 1].max() + 2 * radius
+            for x, y in pts:
+                body.append(f'<circle cx="{margin + radius + x}" cy="{margin + radius + y}" '
+                            f'r="{radius}"/>')
+        tw, th = w + 2 * margin, h + 2 * margin
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{tw}mm" height="{th}mm" '
+                f'viewBox="0 0 {tw} {th}">\n<rect width="{tw}" height="{th}" fill="white"/>\n'
+                + "\n".join(body) + "\n</svg>\n")
 
 
-def board_svg(board: Board) -> str:
-    """SVG in true millimetres: print at 100% (no 'fit to page')."""
-    s = board.square * 1000.0
-    margin = s
-    body: list[str] = []
-    if board.pattern == Pattern.CHESSBOARD:
-        w, h = (board.cols + 1) * s, (board.rows + 1) * s
-        for r in range(board.rows + 1):
-            for c in range(board.cols + 1):
-                if (r + c) % 2 == 0:
-                    body.append(f'<rect x="{margin + c * s}" y="{margin + r * s}" '
-                                f'width="{s}" height="{s}"/>')
-    elif board.pattern == Pattern.CHARUCO:
-        w, h = board.cols * s, board.rows * s
-        px = 200
-        img = board.cv_charuco().generateImage((board.cols * px, board.rows * px))
-        data = base64.b64encode(cv2.imencode(".png", img)[1].tobytes()).decode()
-        body.append(f'<image x="{margin}" y="{margin}" width="{w}" height="{h}" '
-                    f'style="image-rendering:pixelated" href="data:image/png;base64,{data}"/>')
-    else:
-        pts = board.object_points()[:, :2] * 1000.0
-        radius = s * 0.3
-        w, h = pts[:, 0].max() + 2 * radius, pts[:, 1].max() + 2 * radius
-        for x, y in pts:
-            body.append(f'<circle cx="{margin + radius + x}" cy="{margin + radius + y}" '
-                        f'r="{radius}"/>')
-    tw, th = w + 2 * margin, h + 2 * margin
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{tw}mm" height="{th}mm" '
-            f'viewBox="0 0 {tw} {th}">\n<rect width="{tw}" height="{th}" fill="white"/>\n'
-            + "\n".join(body) + "\n</svg>\n")
+@dataclass(eq=False)
+class Detection:
+    """Points of a target found in an image."""
+
+    board: Board
+    corners: np.ndarray  # (N,1,2) float32, pixels
+    ids: np.ndarray      # (N,) indices into board.object_points()
+
+    def draw(self, image: np.ndarray):
+        """Marks the points on the image."""
+        size = self.board.cols, self.board.rows
+        if self.board.pattern != Pattern.CHARUCO and len(self.ids) == size[0] * size[1]:
+            cv2.drawChessboardCorners(image, size, self.corners, True)
+        else:
+            for x, y in self.corners.reshape(-1, 2):
+                cv2.circle(image, (int(x), int(y)), 4, (0, 255, 255), -1, cv2.LINE_AA)

@@ -6,7 +6,7 @@ import math
 from PySide6 import QtCore, QtWidgets
 
 from ..i18n import tr
-from ..storage.models import Intrinsics, Model
+from ..models import Intrinsics, Model
 
 COEFFS = {
     Model.PLUMB_BOB: ("k1", "k2", "p1", "p2", "k3"),
@@ -15,7 +15,7 @@ COEFFS = {
 }
 
 
-def rms_color(rms: float) -> str:
+def _rms_color(rms: float) -> str:
     """Green, orange or red according to the reprojection error."""
     return "#43a047" if rms < 0.5 else "#fb8c00" if rms < 1.0 else "#e53935"
 
@@ -78,12 +78,15 @@ class IntrinsicsView(QtWidgets.QGroupBox):
     def set_state(self, text: str):
         self.state.setText(text)
 
-    def set_values(self, calib: Intrinsics, linear: float = math.nan, views: str = "—"):
+    def set_values(self, calib: Intrinsics):
+        """Shows a calibration, with how it went if it has just been made."""
         rms = math.nan if calib.rms is None else calib.rms
         self.rms.setText(f"{rms:.3f} px" if math.isfinite(rms) else "—")
-        self.rms.setStyleSheet(f"font-size:22px;font-weight:bold;color:{rms_color(rms)};")
+        self.rms.setStyleSheet(f"font-size:22px;font-weight:bold;color:{_rms_color(rms)};")
+        linear = calib.linear_error
         self.linear.setText(f"{linear:.3f} px" if math.isfinite(linear) else "—")
-        self.views.setText(views)
+        used = calib.views - len(calib.rejected)
+        self.views.setText(f"{used} / {calib.views}" if calib.views else "—")
         K = calib.K
         for label, v in zip(self.matrix, (K[0, 0], K[1, 1], K[0, 2], K[1, 2])):
             label.setText(f"{v:.1f}")

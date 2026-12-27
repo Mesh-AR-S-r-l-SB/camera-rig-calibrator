@@ -1,32 +1,14 @@
-"""Target, calibration and interface choices, remembered between runs.
-
-Also where the user's files are and how they are written, shared with the camera file.
-"""
+"""Target, calibration and interface choices, remembered between runs."""
 from __future__ import annotations
 
-import os
 from dataclasses import MISSING, dataclass, field, fields
 from pathlib import Path
 
 import yaml
 from PySide6 import QtCore
 
-from .models import ArucoDict, Language, Model, Pattern
-
-
-def data_folder() -> Path:
-    """The folder of the current user's files."""
-    base = os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share"
-    return Path(base) / "Mesh AR"
-
-
-def write_yaml(path: Path, data: dict):
-    """Writes the whole file, creating the folder if needed."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(yaml.safe_dump(data, sort_keys=False, default_flow_style=None,
-                                  allow_unicode=True), encoding="utf-8")
-    os.replace(tmp, path)  # atomic: the file is never left half-written
+from ..models import ArucoDict, Language, Model, Pattern
+from .files import data_folder, write_yaml
 
 
 def _default_path() -> Path:

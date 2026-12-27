@@ -79,7 +79,7 @@ def show_about(parent: QtWidgets.QWidget):
 
     small = "font-size:11px;color:palette(mid);"
     add(label(tr("Developed by"), small), 18)
-    add(theme.company_logo(resource_path("mesh-ar.svg"), 36), 8)
+    add(theme.company_logo(36), 8)
     add(label("Via Nino Dall'Oro 6, 26900 Lodi (LO)<br>"
               f"{tr('VAT no.')} 14970200961", small), 12)
     link = label(f'<a href="{ORG_SITE}">mesh-ar.dev</a>')

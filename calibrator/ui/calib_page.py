@@ -1,20 +1,18 @@
 """Calibration page: live preview, sample collection, result and saving in the rig."""
 from __future__ import annotations
 
-import cv2
+from collections.abc import Callable
+from pathlib import Path
+
 import numpy as np
 from PySide6 import QtCore, QtWidgets
 
 from ..i18n import tr
+from ..models import Intrinsics
 from ..session import CalibrationSession
-from ..storage.rig import Camera, RigStore
-from ..storage.settings import Settings
-from ..vision import calibration, samples
-from ..vision.board import Board, Detection
-from ..vision.calibration import CalibrationResult
 from .intrinsics_view import IntrinsicsView
 from .setup_panel import SetupPanel
-from .video import VideoLabel, draw_detection, tint_coverage
+from .video import VideoLabel
 from .workers import CalibrationThread, CaptureWorker
 
 
@@ -24,14 +22,11 @@ class CalibrationPage(QtWidgets.QWidget):
     left = QtCore.Signal(str)     # name of the camera: go back to the rig
     message = QtCore.Signal(str)  # for the status bar
 
-    def __init__(self, store: RigStore, settings: Settings):
+    def __init__(self, session: CalibrationSession):
         super().__init__()
-        self.store = store
-        self.settings = settings
-        self.session = CalibrationSession(settings=settings)
+        self.session = session
         self.worker: CaptureWorker | None = None
         self.calib_thread: CalibrationThread | None = None
-        self.maps = None          # rectification of the preview
         self._build_ui()
 
     # ---------------------------------------------------------------- UI
@@ -39,8 +34,9 @@ class CalibrationPage(QtWidgets.QWidget):
         self.video = VideoLabel()
         side = QtWidgets.QVBoxLayout()
 
-        self.setup = SetupPanel(self.settings)
+        self.setup = SetupPanel(self.session.settings)
         self.setup.changed.connect(self._setting_changed)
+        self.setup.export_requested.connect(self._export_target)
         self.setup.message.connect(self.message)
         side.addWidget(self.setup)
 
@@ -48,7 +44,7 @@ class CalibrationPage(QtWidgets.QWidget):
         self.coverage_box = QtWidgets.QGroupBox()
         g = QtWidgets.QGridLayout(self.coverage_box)
         self.bars = []
-        for i, name in enumerate(samples.PARAM_NAMES):
+        for i, name in enumerate(self.session.db.progress()):
             bar = QtWidgets.QProgressBar(maximum=100, format=f"{tr(name)}  %p%")
             bar.setTextVisible(True)
             g.addWidget(bar, i // 2, i % 2)
@@ -56,9 +52,9 @@ class CalibrationPage(QtWidgets.QWidget):
         side.addWidget(self.coverage_box)
 
         self.undistort = QtWidgets.QCheckBox(tr("Rectified preview"), checked=True)
-        self.undistort.toggled.connect(lambda _: self._rebuild_maps())
+        self.undistort.toggled.connect(lambda _: self._rectify())
         self.alpha = QtWidgets.QSlider(QtCore.Qt.Horizontal, minimum=0, maximum=100)
-        self.alpha.valueChanged.connect(lambda _: self._rebuild_maps())
+        self.alpha.valueChanged.connect(lambda _: self._rectify())
         alpha_row = QtWidgets.QHBoxLayout()
         alpha_row.addWidget(self.undistort)
         alpha_row.addWidget(QtWidgets.QLabel(tr("Scale (alpha)")))
@@ -115,7 +111,7 @@ class CalibrationPage(QtWidgets.QWidget):
         self.save_btn.setStyleSheet(
             "font-weight:bold;background:palette(highlight);"
             "color:palette(highlighted-text);" if ready else "")
-        for bar, value in zip(self.bars, self.session.db.progress()):
+        for bar, value in zip(self.bars, self.session.db.progress().values()):
             bar.setValue(int(value * 100))
         self.coverage_box.setTitle(
             tr("Coverage · {count} samples").format(count=len(self.session.db)))
@@ -135,13 +131,24 @@ class CalibrationPage(QtWidgets.QWidget):
             self.message.emit(tr("Invalid target: {error}").format(error=error))
         if changed:
             self._show_session()
-        if self.worker:
-            self.worker.board = self.session.board
+
+    def _export_target(self):
+        """Saves the configured target as a file to print."""
+        try:
+            svg = self.session.target_svg()
+        except Exception as exc:  # noqa: BLE001
+            QtWidgets.QMessageBox.warning(self, tr("Invalid target"), str(exc))
+            return
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, tr("Save target"), "target.svg",
+                                                        "SVG (*.svg)")
+        if path:
+            Path(path).write_text(svg, encoding="utf-8")
+            self.message.emit(tr("Print at 100% (actual size) and check the side with a ruler"))
 
     # ---------------------------------------------------------- Navigation
-    def open(self, name: str, camera: Camera):
+    def open(self, name: str):
         """Starts the calibration of a camera of the rig."""
-        self.session = CalibrationSession(name, camera, self.settings)
+        self.session.open(name)
         self.camera_label.setText(name)
         self.undistort.setChecked(True)
         self._show_session()
@@ -159,7 +166,7 @@ class CalibrationPage(QtWidgets.QWidget):
         if self.session.calib:
             self.intrinsics.set_values(self.session.calib)
             self.intrinsics.set_state(tr("Calibration saved in the rig"))
-        self._rebuild_maps()
+        self._rectify()
         self._update_ui()
 
     def _start_worker(self):
@@ -168,8 +175,7 @@ class CalibrationPage(QtWidgets.QWidget):
         self.retry_btn.hide()
         self.video.clear_frame()
         self.message.emit(tr("Opening the camera…"))
-        camera = self.session.camera
-        self.worker = CaptureWorker(camera.source, *camera.resolution, None)
+        self.worker = CaptureWorker(self.session)
         self.worker.frame_ready.connect(self._on_frame)
         self.worker.ended.connect(self._on_ended)
         self._apply_board()
@@ -180,7 +186,7 @@ class CalibrationPage(QtWidgets.QWidget):
             return
         self._stop_worker()
         name = self.session.name
-        self.session = CalibrationSession(settings=self.settings)
+        self.session.close()
         self._show_session()
         self.left.emit(name)
 
@@ -218,30 +224,23 @@ class CalibrationPage(QtWidgets.QWidget):
         self.message.emit(message or tr("Camera closed"))
         self.retry_btn.show()
 
-    def _on_frame(self, frame: np.ndarray, det: Detection | None, board: Board | None):
+    def _on_frame(self, image: np.ndarray, det):
         worker = self.worker
-        if worker is None:  # frame still queued after leaving the page
+        if worker is None:  # image still queued after leaving the page
             return
         try:
-            # ignore a detection made with the previous target
-            self._process(frame, det if board == self.session.board else None)
+            self._process(image, det)
         except Exception as exc:  # noqa: BLE001
             self.message.emit(tr("Error: {error}").format(error=exc))
         worker.ack()
 
-    def _process(self, frame: np.ndarray, det: Detection | None):
-        session = self.session
-        view = frame.copy()
-        tint_coverage(view, session.coverage_for(frame.shape[:2]))
-        if det is not None:
-            draw_detection(view, session.board, det)
-        added, message = session.add(frame, det)
+    def _process(self, image: np.ndarray, det):
+        view = self.session.render(image, det)
+        added, message = self.session.add(image, det)
         if added:
             self._update_ui()
             self._calibrate()
         self.message.emit(message)
-        if self.maps is not None and session.calib.image_size == (frame.shape[1], frame.shape[0]):
-            view = cv2.remap(view, *self.maps, cv2.INTER_LINEAR)
         self.video.show_bgr(view)
 
     # --------------------------------------------------------- Calibration
@@ -250,57 +249,49 @@ class CalibrationPage(QtWidgets.QWidget):
         job = None if self.calib_thread else self.session.next_job()
         if job is None:
             return
-        self.calib_thread = CalibrationThread(self.session.token, job)
+        self.calib_thread = CalibrationThread(job)
         self.calib_thread.done.connect(self._calib_done)
         self.calib_thread.failed.connect(self._calib_failed)
         self.intrinsics.set_state(tr("Calibrating…"))
         self.calib_thread.start()
 
-    def _finish_calib_thread(self) -> object:
-        """Waits for the thread and returns the token of the samples it worked on."""
+    def _finish_calib_thread(self) -> Callable:
+        """Waits for the thread and returns the job it has done."""
         thread, self.calib_thread = self.calib_thread, None
         thread.wait()
-        return thread.token
+        return thread.job
 
     def _calib_failed(self, message: str):
-        if self._finish_calib_thread() is self.session.token:
+        if self._finish_calib_thread() is self.session.job:
             self.intrinsics.set_state(tr("More varied views are needed to calibrate"))
             self.intrinsics.setToolTip(message)
         self._calibrate()
 
-    def _calib_done(self, result: CalibrationResult):
-        if self.session.accept(self._finish_calib_thread(), result):
-            total = len(result.used) + len(result.rejected)
-            self.intrinsics.set_values(result.intrinsics, result.linear_error,
-                                       f"{len(result.used)} / {total}")
+    def _calib_done(self, calib: Intrinsics):
+        if self.session.accept(self._finish_calib_thread(), calib):
+            self.intrinsics.set_values(calib)
             self.intrinsics.set_state(tr("Calibration from the current samples"))
             self.intrinsics.setToolTip("")
-            self._rebuild_maps()
+            self._rectify()
             self._update_ui()
         self._calibrate()
 
-    def _rebuild_maps(self):
-        self.maps = None
-        if self.session.calib and self.undistort.isChecked():
-            try:
-                self.maps = calibration.rectify_maps(self.session.calib,
-                                                     self.alpha.value() / 100)
-            except cv2.error:
-                pass  # calibration still too rough: preview left unrectified
+    def _rectify(self):
+        """Applies the two controls of the preview."""
+        on = self.undistort.isChecked()
+        self.session.rectify(self.alpha.value() / 100 if on else None)
 
     def _save(self):
         name = self.session.name
         try:
-            old = self.store.cameras.get(name, Camera())
-            if (old.is_calibrated or old.error) and QtWidgets.QMessageBox.question(
+            if self.session.replaces_calibration and QtWidgets.QMessageBox.question(
                     self, tr("Camera already calibrated"),
                     tr("Replace the calibration of “{name}”?").format(name=name)
             ) != QtWidgets.QMessageBox.Yes:
                 return
-            self.store.put(name, self.session.calibrated_camera(old, self.alpha.value() / 100))
+            self.session.save(self.alpha.value() / 100)
         except (OSError, ValueError) as exc:
             QtWidgets.QMessageBox.warning(self, tr("Save failed"), str(exc))
             return
-        self.session.unsaved = False
         self._back()
         self.message.emit(tr("Calibration of “{name}” saved in the rig").format(name=name))

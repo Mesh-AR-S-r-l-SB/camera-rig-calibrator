@@ -18,8 +18,8 @@ import numpy as np
 import yaml
 
 from ..i18n import tr
-from .models import Intrinsics, Model
-from .settings import data_folder, write_yaml
+from ..models import Intrinsics, Model
+from .files import data_folder, write_yaml
 
 VERSION = 1
 # Keys of an entry that a new calibration replaces or voids
@@ -105,18 +105,21 @@ class Camera:
             extra = {**extra, "source": source, "resolution": list(resolution)}
         return replace(self, source=source, resolution=resolution, extra=extra)
 
-    def with_intrinsics(self, calib: Intrinsics, new_camera_matrix: np.ndarray) -> Camera:
+    def with_intrinsics(self, calib: Intrinsics, alpha: float = 0.0) -> Camera:
         """The same camera with a calibration made now.
 
-        `new_camera_matrix` is the camera matrix of the rectified image.
+        `alpha` is the scale of the rectified image, see Intrinsics.
         """
+        # without how it went, which is not stored
+        stored = Intrinsics(calib.model, calib.image_size, calib.K,
+                            calib.distortion_coefficients, calib.rms)
         projection = np.zeros((3, 4))
-        projection[:, :3] = new_camera_matrix
+        projection[:, :3] = calib.new_camera_matrix(alpha)
         extra = self.extra
         if self.error is not None:
             extra = {k: v for k, v in extra.items() if k not in _CALIBRATION_KEYS}
         return replace(
-            self, resolution=calib.image_size, intrinsics=calib, rectification=np.eye(3),
+            self, resolution=calib.image_size, intrinsics=stored, rectification=np.eye(3),
             projection=projection, calibrated_source=None, extra=extra, error=None,
             calibrated_at=datetime.now().astimezone().isoformat(timespec="seconds"))
 

@@ -1,10 +1,26 @@
 # Class diagrams of `calibrator/`
 
-Written by hand: update them when the classes change. Hover a box to read what it does.
+Written by hand: update them when the code changes. `tests/test_architecture.py` fails if a class, or a
+public function, method or field, is missing here or no longer exists; arrows are not checked.
+Hover a box to read what it does.
+
+Dependencies go one way, and the same test checks it:
+
+```
+app  →  ui  →  session  →  vision, storage  →  models
+```
+
+The interface calibrates only through `CalibrationSession`; besides it, it uses `storage` for the list of
+cameras and the settings. `vision` and `storage` do not know each other.
 
 An arrow named like an attribute stands for that attribute, which is then not listed in the box.
-A reference that an object only passes on to another one is not drawn. Neither are helpers such as
-translation, theme and table styling.
+No arrows for:
+
+- enums, which appear as the type of an attribute;
+- `i18n`, `resources` and `theme`, used wherever there is something to show;
+- references that an object only passes on, values it only reads, and what the self-test inspects.
+
+The controls inside a widget, private helpers and the Qt methods that a class overrides are not listed.
 
 `overview.d2` imports the other four. An arrow can be repeated in several files, written the same
 way: d2 draws it once. Two different arrows between the same two boxes must be in the same file,
@@ -12,10 +28,10 @@ or one replaces the other.
 
 ![All classes](overview.svg)
 
-- [Main window and rig page](rig.svg)
+- [Application, main window and rig page](rig.svg)
 - [Calibration page and session](calibration.svg)
 - [Computer vision](vision.svg)
-- [Files kept between runs](storage.svg)
+- [Files kept between runs and data models](storage.svg)
 
 To render them again, from this folder:
 

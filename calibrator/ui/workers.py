@@ -2,31 +2,32 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 
-import cv2
 from PySide6 import QtCore
 
 from ..i18n import tr
-from ..vision.board import Board, Detector
-from ..vision.sources import CameraSource
+from ..models import Intrinsics
+from ..session import CalibrationSession
 
 
 class CaptureWorker(QtCore.QThread):
-    """Opens the camera, reads frames and looks for the target; waits for the GUI to finish."""
-    frame_ready = QtCore.Signal(object, object, object)  # frame, detection, board
+    """Reads the camera of a session; waits for the GUI to finish with each image."""
+    frame_ready = QtCore.Signal(object, object)  # image, detection or None
     ended = QtCore.Signal(str)
 
-    def __init__(self, source: str, width: int, height: int, board: Board | None):
+    def __init__(self, session: CalibrationSession):
         super().__init__()
-        self.args = (source, width, height)
-        self.board = board  # the GUI may change it while capturing
+        self._session = session
         self._ack = threading.Event()
         self._stop = False
 
     def ack(self):
+        """The GUI is done with the last image."""
         self._ack.set()
 
     def stop(self):
+        """Asks the thread to end, without waiting for it."""
         self._stop = True
         self._ack.set()
 
@@ -34,19 +35,15 @@ class CaptureWorker(QtCore.QThread):
         message = ""
         source = None
         try:
-            source = CameraSource(*self.args)
-            board = detector = None
+            source = self._session.open_source()
             while not self._stop:
-                frame = source.read()
-                if frame is None:
+                image = source.read()
+                if image is None:
                     message = tr("Camera not available")
                     break
-                if self.board != board:
-                    board = self.board
-                    detector = Detector(board) if board else None
-                det = detector.detect(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)) if detector else None
+                det = self._session.detect(image)
                 self._ack.clear()
-                self.frame_ready.emit(frame, det, board)
+                self.frame_ready.emit(image, det)
                 while not self._ack.wait(0.05):
                     if self._stop:
                         break
@@ -61,12 +58,11 @@ class CaptureWorker(QtCore.QThread):
 class CalibrationThread(QtCore.QThread):
     """Runs one calibration job off the interface."""
 
-    done = QtCore.Signal(object)  # CalibrationResult
+    done = QtCore.Signal(object)  # Intrinsics
     failed = QtCore.Signal(str)
 
-    def __init__(self, token, job):
+    def __init__(self, job: Callable[[], Intrinsics]):
         super().__init__()
-        self.token = token  # tells which samples the result refers to
         self.job = job
 
     def run(self):

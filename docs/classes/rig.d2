@@ -1,23 +1,55 @@
-# Main window and rig page. Boxes without members are detailed in another diagram.
+# Application, main window and rig page. Boxes without members are detailed in another diagram.
 ...@styles
 ...@legend
 
 direction: down
 
-ui: {
-  tooltip: "Qt interface: windows, widgets and the threads that keep it responsive"
-  MainWindow: {
-    tooltip: "Switches between the rig page and the calibration page; holds status bar and language"
+app: {
+  tooltip: "Start of the application, and what its modules share"
+  selftest: "selftest «module»" {
+    tooltip: "Drives the real window from a video of the target to the saved calibration"
+    shape: class
+    class: plain
+    "+run(report_path)": int
+  }
+  Application: {
+    tooltip: "Reads the user's files, shows the main window and changes its language"
     shape: class
     class: entry
     "+change_language(code)": None
+  }
+  resources: "resources «module»" {
+    tooltip: "Identity of the application and files shipped with it"
+    shape: class
+    class: plain
+    "+resource_path(name)": str
+    "+license_files()": "list[Path]"
+    "+app_icon()": QIcon
+  }
+  i18n: "i18n «module»" {
+    tooltip: "Italian translations, used by every module that shows text"
+    shape: class
+    class: plain
+    "+set_language(code)": None
+    "+language()": Language
+    "+tr(text)": str
+  }
+}
+
+ui: {
+  tooltip: "Qt interface: windows, widgets and the threads that keep it responsive"
+  MainWindow: {
+    tooltip: "Switches between the rig page and the calibration page; holds the status bar"
+    shape: class
+    class: entry
+    +language_requested: "Signal(str)"
     "+about()": None
   }
   RigPage: {
     tooltip: "Start page: lists the cameras of the rig, to add, edit, remove, export and open them"
     shape: class
     class: plain
-    +calibrate_requested: "Signal(str, Camera)"
+    +calibrate_requested: "Signal(str)"
     +language_requested: "Signal(str)"
     +about_requested: Signal
     "+reload(select)": None
@@ -28,6 +60,11 @@ ui: {
     shape: class
     class: internal
     "+values()": "tuple[str, str, tuple]"
+  }
+  RowDelegate: {
+    tooltip: "Draws a table row as one piece, without highlighting single cells"
+    shape: class
+    class: internal
   }
   about: "about «module»" {
     tooltip: "About window: the application, the company and the licences"
@@ -41,8 +78,16 @@ ui: {
     class: plain
     +files: "list[Path]"
   }
+  theme: "theme «module»" {
+    tooltip: "Colours, language flags and company logo, used by the whole interface"
+    shape: class
+    class: plain
+    "+apply(app)": None
+    "+flag(code)": QIcon
+    "+company_logo(height)": QLabel
+  }
   CalibrationPage: {
-    tooltip: "Live preview of one camera: shows progress and result, saves to the rig"
+    tooltip: "Live preview of one camera: shows progress and result, leaves the rest to the session"
     shape: class
     class: plain
   }
@@ -62,6 +107,33 @@ storage: {
   }
 }
 
+session: {
+  tooltip: "Calibration in progress, without interface code"
+  CalibrationSession: {
+    tooltip: "Everything the interface needs to calibrate a camera"
+    shape: class
+    class: contract
+  }
+}
+
+app.selftest -> app.Application: {
+  class: creates
+}
+app.Application <-> ui.MainWindow: window {
+  class: owns
+  target-arrowhead: 1
+}
+app.Application <-> storage.RigStore: store {
+  class: owns
+  target-arrowhead: 1
+}
+app.Application <-> storage.Settings: settings {
+  class: owns
+  target-arrowhead: 1
+}
+app.Application -> session.CalibrationSession: {
+  class: creates
+}
 ui.MainWindow <-> ui.RigPage: rig_page {
   class: owns
   target-arrowhead: 1
@@ -70,22 +142,17 @@ ui.MainWindow <-> ui.CalibrationPage: calib_page {
   class: owns
   target-arrowhead: 1
 }
-ui.MainWindow <-> storage.Settings: settings {
-  class: needs
-  target-arrowhead: 1
-}
 ui.MainWindow -> ui.about: show
-ui.RigPage -> ui.CameraDialog: {
+ui.about -> ui.LicensesDialog: {
   class: creates
 }
 ui.RigPage <-> storage.RigStore: store {
   class: needs
   target-arrowhead: 1
 }
-ui.about -> ui.LicensesDialog: {
+ui.RigPage -> ui.CameraDialog: {
   class: creates
 }
-ui.CalibrationPage <-> storage.RigStore: store {
-  class: needs
-  target-arrowhead: 1
+ui.RigPage -> ui.RowDelegate: {
+  class: creates
 }

@@ -5,66 +5,7 @@
 direction: down
 
 vision: {
-  tooltip: "Computer vision, independent of the interface"
-  Board: {
-    tooltip: "Description of the calibration target: pattern, size and spacing"
-    shape: class
-    class: data
-    +cols: int
-    +rows: int
-    +square: float
-    +marker: float
-    "+from_settings(settings)": Board
-    "+object_points()": ndarray
-    "+cv_charuco()": CharucoBoard
-  }
-  Detector: {
-    tooltip: "Finds the target points in a grayscale image"
-    shape: class
-    class: contract
-    "+detect(gray)": "Detection | None"
-  }
-  Detection: {
-    tooltip: "Target points found in one image"
-    shape: class
-    class: data
-    +corners: ndarray
-    +ids: ndarray
-  }
-  SampleDB: {
-    tooltip: "Collects views different enough from each other and measures how much they cover"
-    shape: class
-    class: contract
-    +image_size: "tuple | None"
-    "+add(board, det, gray, filter_similar)": bool
-    "+progress()": "list[float]"
-    "+clear()": None
-  }
-  Sample: {
-    tooltip: "A view kept for calibration"
-    shape: class
-    class: data
-    +params: "tuple[float, float, float, float]"
-    +image: ndarray
-  }
-  CalibrationResult: {
-    tooltip: "Outcome of a run: intrinsics and which samples were used"
-    shape: class
-    class: data
-    +used: "list[int]"
-    +rejected: "list[int]"
-    +linear_error: float
-  }
-  calib_funcs: "calibration «module»" {
-    tooltip: "Solves for the intrinsics, drops outlier views and measures linearity"
-    shape: class
-    class: plain
-    "+new_camera_matrix(calib, alpha)": ndarray
-    "+rectify_maps(calib, alpha)": tuple
-    "+undistort_points(calib, pts, alpha)": ndarray
-    "+calibrate(board, samples, size, model, reject)": CalibrationResult
-    "+linear_error(board, det, calib)": "float | None"
-  }
+  tooltip: "Computer vision, independent of files and interface"
   CameraSource: {
     tooltip: "A webcam or a network stream"
     shape: class
@@ -73,61 +14,66 @@ vision: {
     "+read()": "ndarray | None"
     "+close()": None
   }
+  Board: {
+    tooltip: "A calibration target: finds itself in images and draws itself for printing"
+    shape: class
+    class: data
+    +pattern: Pattern
+    +cols: int
+    +rows: int
+    +square: float
+    +marker: float
+    +dictionary: ArucoDict
+    "+object_points()": ndarray
+    "+cv_charuco()": CharucoBoard
+    "+detect(gray)": "Detection | None"
+    "+svg()": str
+  }
+  Detection: {
+    tooltip: "Points of a target found in an image"
+    shape: class
+    class: data
+    +corners: ndarray
+    +ids: ndarray
+    "+draw(image)": None
+  }
+  SampleDB: {
+    tooltip: "Collects views different enough from each other and measures how much they cover"
+    shape: class
+    class: contract
+    +image_size: "tuple | None"
+    +coverage: "ndarray | None"
+    "+add(det, size, filter_similar)": bool
+    "+progress()": "dict[str, float]"
+    "+clear()": None
+  }
+  intrinsics_funcs: "intrinsics «module»" {
+    tooltip: "Solves for the intrinsics, drops outlier views and measures linearity"
+    shape: class
+    class: plain
+    "+calibrate(views, size, model, reject)": Intrinsics
+    "+linear_error(det, calib)": "float | None"
+  }
 }
 
-storage: {
-  tooltip: "Files kept between runs, in the user's Mesh AR folder"
+models: {
+  tooltip: "Data shared by all the parts, without dependencies"
   Intrinsics: {
-    tooltip: "Calibration of a camera, as stored in the rig"
-    shape: class
-    class: data
-  }
-  Pattern: {
-    tooltip: "Enum: kinds of calibration target"
-    shape: class
-    class: data
-  }
-  Settings: {
-    tooltip: "Target, options and language, with their defaults; saved in calibrator.yaml"
-    shape: class
-    class: data
-  }
-  ArucoDict: {
-    tooltip: "Enum: marker sets of a ChArUco target"
+    tooltip: "Calibration of a camera, able to remove its distortion"
     shape: class
     class: data
   }
 }
 
-vision.Board <-> storage.Pattern: pattern {
-  class: owns
-  target-arrowhead: 1
-}
-vision.Board <-> storage.ArucoDict: dictionary {
-  class: owns
-  target-arrowhead: 1
-}
-vision.Detector <-> vision.Board: board {
+vision.Detection <-> vision.Board: board {
   class: needs
   target-arrowhead: 1
 }
-vision.Detector -> vision.Detection: {
-  class: creates
-}
-vision.SampleDB <-> vision.Sample: samples {
+vision.SampleDB <-> vision.Detection: detections {
   class: owns
   target-arrowhead: 0..*
 }
-vision.Sample <-> vision.Detection: detection {
-  class: owns
-  target-arrowhead: 1
-}
-vision.calib_funcs -> vision.Sample: reads
-vision.calib_funcs -> vision.CalibrationResult: {
+vision.intrinsics_funcs -> vision.Detection: reads
+vision.intrinsics_funcs -> models.Intrinsics: {
   class: creates
 }
-vision.CalibrationResult <-> storage.Intrinsics: intrinsics {
-  class: owns
-  target-arrowhead: 1
-}
-vision.Board -> storage.Settings: from_settings

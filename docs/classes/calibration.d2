@@ -7,19 +7,20 @@ direction: down
 ui: {
   tooltip: "Qt interface: windows, widgets and the threads that keep it responsive"
   CalibrationPage: {
-    tooltip: "Live preview of one camera: shows progress and result, saves to the rig"
+    tooltip: "Live preview of one camera: shows progress and result, leaves the rest to the session"
     shape: class
     class: plain
     +left: "Signal(str)"
     +message: "Signal(str)"
-    "+open(name, camera)": None
+    "+open(name)": None
     "+shutdown()": bool
   }
   SetupPanel: {
-    tooltip: "Describes the printed target and the calibration options; generates the target SVG"
+    tooltip: "Edits the description of the printed target and the calibration options"
     shape: class
     class: plain
     +changed: "Signal(str)"
+    +export_requested: Signal
     +message: "Signal(str)"
   }
   IntrinsicsView: {
@@ -28,57 +29,70 @@ ui: {
     class: plain
     "+clear()": None
     "+set_state(text)": None
-    "+set_values(calib, linear, views)": None
+    "+set_values(calib)": None
   }
   VideoLabel: {
-    tooltip: "Shows the camera frames, scaled to the window"
+    tooltip: "Shows the camera images, scaled to the window"
     shape: class
     class: plain
     "+clear_frame(text)": None
     "+show_bgr(bgr)": None
   }
   CaptureWorker: {
-    tooltip: "Thread that reads the camera and looks for the target in each frame"
+    tooltip: "Thread that reads the camera and looks for the target, one image at a time"
     shape: class
     class: contract
-    +frame_ready: "Signal(frame, detection, board)"
+    +frame_ready: "Signal(image, Detection)"
     +ended: "Signal(str)"
     "+run()": None
     "+ack()": None
     "+stop()": None
   }
   CalibrationThread: {
-    tooltip: "Thread that calibrates on a copy of the samples"
+    tooltip: "Thread that runs the calibration prepared by the session"
     shape: class
     class: contract
-    +done: "Signal(CalibrationResult)"
+    +done: "Signal(Intrinsics)"
     +failed: "Signal(str)"
-    +token: object
     +job: Callable
     "+run()": None
   }
 }
 
 session: {
-  tooltip: "State of a calibration in progress, without interface code"
+  tooltip: "Calibration in progress, without interface code"
   CalibrationSession: {
-    tooltip: "Decides which views to keep, tracks coverage and holds the current result"
+    tooltip: "Everything the interface needs to calibrate a camera"
     shape: class
     class: contract
     +name: str
-    "+update_board()": "tuple[bool, str]"
-    "+add(frame, det)": "tuple[bool, str]"
-    "+next_job()": "Callable | None"
-    "+accept(token, result)": bool
+    +calib: "Intrinsics | None"
+    +from_file: bool
+    +ready: bool
+    +unsaved: bool
+    +replaces_calibration: bool
+    +job: "Callable | None"
+    "+open(name)": None
+    "+close()": None
     "+reset()": None
-    "+calibrated_camera(previous, alpha)": Camera
+    "+save(alpha)": None
+    "+update_board()": "tuple[bool, str]"
+    "+target_svg()": str
+    "+open_source()": CameraSource
+    "+detect(image)": "Detection | None"
+    "+add(image, det)": "tuple[bool, str]"
+    "+rectify(alpha)": None
+    "+render(image, det)": ndarray
+    "+invalidate()": None
+    "+next_job()": "Callable | None"
+    "+accept(job, calib)": bool
   }
 }
 
 vision: {
-  tooltip: "Computer vision, independent of the interface"
+  tooltip: "Computer vision, independent of files and interface"
   Board: {
-    tooltip: "Description of the calibration target: pattern, size and spacing"
+    tooltip: "A calibration target: finds itself in images and draws itself for printing"
     shape: class
     class: data
   }
@@ -87,20 +101,15 @@ vision: {
     shape: class
     class: contract
   }
-  Detector: {
-    tooltip: "Finds the target points in a grayscale image"
-    shape: class
-    class: contract
-  }
-  calib_funcs: "calibration «module»" {
-    tooltip: "Solves for the intrinsics, drops outlier views and measures linearity"
-    shape: class
-    class: plain
-  }
   SampleDB: {
     tooltip: "Collects views different enough from each other and measures how much they cover"
     shape: class
     class: contract
+  }
+  intrinsics_funcs: "intrinsics «module»" {
+    tooltip: "Solves for the intrinsics, drops outlier views and measures linearity"
+    shape: class
+    class: plain
   }
 }
 
@@ -118,11 +127,6 @@ storage: {
   }
   Camera: {
     tooltip: "One camera of the rig: setup, calibration and status"
-    shape: class
-    class: data
-  }
-  Intrinsics: {
-    tooltip: "Calibration of a camera, as stored in the rig"
     shape: class
     class: data
   }
@@ -149,10 +153,10 @@ ui.CalibrationPage <-> ui.CalibrationThread: calib_thread {
   target-arrowhead: 0..1
 }
 ui.CalibrationPage <-> session.CalibrationSession: session {
-  class: owns
+  class: needs
   target-arrowhead: 1
 }
-ui.CalibrationPage <-> storage.RigStore: store {
+ui.CaptureWorker <-> session.CalibrationSession: _session {
   class: needs
   target-arrowhead: 1
 }
@@ -160,49 +164,27 @@ ui.SetupPanel <-> storage.Settings: settings {
   class: needs
   target-arrowhead: 1
 }
-ui.SetupPanel -> vision.Board: {
-  class: creates
-}
-ui.CaptureWorker <-> vision.Board: board {
+session.CalibrationSession <-> storage.RigStore: store {
   class: needs
-  target-arrowhead: 0..1
-}
-ui.CaptureWorker -> vision.CameraSource: {
-  class: creates
-}
-ui.CaptureWorker -> vision.Detector: {
-  class: creates
+  target-arrowhead: 1
 }
 session.CalibrationSession <-> storage.Settings: settings {
   class: needs
   target-arrowhead: 1
 }
+session.CalibrationSession <-> storage.Camera: camera {
+  class: needs
+  target-arrowhead: 1
+}
+session.CalibrationSession <-> vision.Board: board {
+  class: owns
+  target-arrowhead: 0..1
+}
 session.CalibrationSession <-> vision.SampleDB: db {
   class: owns
   target-arrowhead: 1
 }
-session.CalibrationSession <-> vision.Board: board {
-  class: needs
-  target-arrowhead: 0..1
+session.CalibrationSession -> vision.CameraSource: {
+  class: creates
 }
-session.CalibrationSession <-> storage.Camera: camera {
-  class: owns
-  target-arrowhead: 1
-}
-session.CalibrationSession <-> storage.Intrinsics: calib {
-  class: needs
-  target-arrowhead: 0..1
-}
-session.CalibrationSession -> vision.calib_funcs: calibrate
-vision.Detector <-> vision.Board: board {
-  class: needs
-  target-arrowhead: 1
-}
-storage.RigStore <-> storage.Camera: cameras {
-  class: owns
-  target-arrowhead: 0..*
-}
-storage.Camera <-> storage.Intrinsics: intrinsics {
-  class: needs
-  target-arrowhead: 0..1
-}
+session.CalibrationSession -> vision.intrinsics_funcs: calibrate

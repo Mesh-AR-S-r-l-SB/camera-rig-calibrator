@@ -19,18 +19,13 @@ def resource_path(name: str) -> str:
     return os.path.join(base, "assets", name)
 
 
-def licenses_path() -> str:
-    """In the exe, the folder with all licences; from source, the project root."""
-    base = getattr(sys, "_MEIPASS", None)
-    return os.path.join(base, "licenses") if base else os.path.dirname(os.path.dirname(__file__))
-
-
 def license_files() -> list[Path]:
     """The notices on third-party components first, then every licence text."""
-    base = Path(licenses_path())
+    bundle = getattr(sys, "_MEIPASS", None)
+    base = Path(bundle, "licenses") if bundle else Path(__file__).parent.parent
     first = [base / name for name in ("THIRD-PARTY-NOTICES.md", "LICENSE", "NOTICE")]
     # From source the texts are in licenses/; the exe has them next to the three above
-    folder = base if getattr(sys, "_MEIPASS", None) else base / "licenses"
+    folder = base if bundle else base / "licenses"
     return first + sorted((p for p in folder.iterdir() if p.is_file() and p not in first),
                           key=lambda p: p.name.lower())
 

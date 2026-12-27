@@ -7,11 +7,12 @@ from PySide6 import QtCore, QtWidgets
 
 from .. import i18n
 from ..i18n import tr
+from ..models import Language
 from ..storage.rig import Camera, RigStore
 from . import theme
 
 
-def resolution_spins(width: int, height: int):
+def _resolution_spins(width: int, height: int):
     """The two resolution fields (0 = auto) and the widget placing them side by side."""
     w = QtWidgets.QSpinBox(maximum=7680, specialValueText="auto", value=width)
     h = QtWidgets.QSpinBox(maximum=4320, specialValueText="auto", value=height)
@@ -24,7 +25,7 @@ def resolution_spins(width: int, height: int):
     return w, h, row
 
 
-def soft_highlight(palette) -> str:
+def _soft_highlight(palette) -> str:
     """Soft selection colour: a quarter of the highlight over the background.
 
     Opaque, so that whatever the style draws under the cell does not show through.
@@ -45,15 +46,16 @@ class RowDelegate(QtWidgets.QStyledItemDelegate):
 class CameraDialog(QtWidgets.QDialog):
     """Data of a rig camera: name, source, resolution."""
 
-    def __init__(self, parent, title: str, taken: set[str], name: str, camera: Camera):
+    def __init__(self, parent, title: str, taken: set[str], name: str, source: str,
+                 resolution: tuple[int, int]):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setMinimumWidth(360)
         self.taken = taken
         self.name = QtWidgets.QLineEdit(name)
-        self.source = QtWidgets.QLineEdit(camera.source)
+        self.source = QtWidgets.QLineEdit(source)
         self.source.setToolTip(tr("Index (0, 1, ...) or RTSP/HTTP URL of the camera"))
-        self.width_spin, self.height_spin, res = resolution_spins(*camera.resolution)
+        self.width_spin, self.height_spin, res = _resolution_spins(*resolution)
         buttons = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
@@ -85,7 +87,7 @@ class CameraDialog(QtWidgets.QDialog):
 class RigPage(QtWidgets.QWidget):
     """List of the cameras, with the actions to manage them."""
 
-    calibrate_requested = QtCore.Signal(str, object)
+    calibrate_requested = QtCore.Signal(str)
     about_requested = QtCore.Signal()
     language_requested = QtCore.Signal(str)
 
@@ -108,7 +110,7 @@ class RigPage(QtWidgets.QWidget):
         self.table.setStyleSheet(
             "QTableView::item { border: none; padding: 0 8px; }"
             "QTableView::item:selected {"
-            f" background: {soft_highlight(self.palette())}; color: palette(text); }}")
+            f" background: {_soft_highlight(self.palette())}; color: palette(text); }}")
         self.table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.Stretch)
         self.table.itemSelectionChanged.connect(self._update_buttons)
         self.table.cellDoubleClicked.connect(lambda *_: self._open())
@@ -147,7 +149,7 @@ class RigPage(QtWidgets.QWidget):
         language.setStyleSheet("QPushButton { padding: 0; }"
                                "QPushButton::menu-indicator { image: none; width: 0; }")
         menu = QtWidgets.QMenu(language)
-        for code in i18n.Language:
+        for code in Language:
             action = menu.addAction(theme.flag(code), code.label)
             action.triggered.connect(lambda _, c=code: self.language_requested.emit(c))
         language.setMenu(menu)
@@ -199,11 +201,11 @@ class RigPage(QtWidgets.QWidget):
     def _warn(self, title: str, exc: Exception):
         QtWidgets.QMessageBox.warning(self, title, str(exc))
 
-    def _ask(self, title: str, name: str = "", camera: Camera | None = None):
+    def _ask(self, title: str, name: str = "", source: str = "0",
+             resolution: tuple[int, int] = (1280, 720)):
         """Opens the dialog; returns (name, source, resolution), or None if cancelled."""
         taken = {self.table.item(row, 0).text() for row in range(self.table.rowCount())}
-        dialog = CameraDialog(self, title, taken - {name}, name,
-                              camera or Camera(resolution=(1280, 720)))
+        dialog = CameraDialog(self, title, taken - {name}, name, source, resolution)
         return dialog.values() if dialog.exec() == QtWidgets.QDialog.Accepted else None
 
     def _add(self):
@@ -217,7 +219,7 @@ class RigPage(QtWidgets.QWidget):
         if old is None:
             return
         camera = self.store.cameras[old]
-        values = self._ask(tr("Edit camera"), old, camera)
+        values = self._ask(tr("Edit camera"), old, camera.source, camera.resolution)
         if values:
             name, source, resolution = values
             self._write(name, camera.with_setup(source, resolution), old)
@@ -245,7 +247,7 @@ class RigPage(QtWidgets.QWidget):
     def _open(self):
         name = self.selected()
         if name is not None:
-            self.calibrate_requested.emit(name, self.store.cameras[name])
+            self.calibrate_requested.emit(name)
 
     def _export(self):
         path, _ = QtWidgets.QFileDialog.getSaveFileName(

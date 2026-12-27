@@ -33,15 +33,15 @@ def _check(report: dict):
     import numpy as np
     from PySide6 import QtCore, QtGui, QtSvg, QtWidgets
 
-    from . import app as application
     from . import resources
+    from .app import Application
     from .i18n import tr
-    from .storage.models import Model, Pattern
+    from .models import Model, Pattern
     from .storage.rig import RigStore
     from .ui import theme
     from .ui.about import LicensesDialog
-    from .vision import calibration
-    from .vision.board import Board, Detector, board_svg
+    from .vision.board import Board
+    from .vision.intrinsics import calibrate
 
     def expect(condition, name: str):
         report["passed" if condition else "errors"].append(name)
@@ -57,7 +57,7 @@ def _check(report: dict):
     if "cv2" in os.environ.get("QT_QPA_PLATFORM_PLUGIN_PATH", ""):
         del os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"]
 
-    app = application.create_app()
+    app = Application()
 
     def wait(condition, what: str):
         end = time.monotonic() + TIMEOUT
@@ -76,21 +76,21 @@ def _check(report: dict):
     table.cellDoubleClicked.emit(0, 0)
     wait(lambda: page.worker is None and page.calib_thread is None, "capture of the video")
     session = page.session
-    samples, board, size = list(session.db.samples), session.board, session.db.image_size
-    expect(samples, "samples captured from the video")
+    views, size = list(session.db.detections), session.db.image_size
+    expect(views, "samples captured from the video")
     expect(page.save_btn.isEnabled(), "coverage complete and SAVE enabled")
     page.save_btn.click()
     camera = next(iter(RigStore().cameras.values()))
     expect(camera.is_calibrated, "calibration saved")
 
     for model in Model:
-        expect(calibration.calibrate(board, samples, size, model).intrinsics.rms < 1.0, f"model {model}")
+        expect(calibrate(views, size, model).rms < 1.0, f"model {model}")
 
     # Printable targets: generated, drawn by Qt and detected again
     for pattern in Pattern:
         cols, rows = (7, 5) if pattern == Pattern.CHARUCO else (4, 11) if pattern == Pattern.ACIRCLES else (9, 6)
         target = Board(pattern, cols, rows, 0.02, 0.015)
-        renderer = QtSvg.QSvgRenderer(QtCore.QByteArray(board_svg(target).encode()))
+        renderer = QtSvg.QSvgRenderer(QtCore.QByteArray(target.svg().encode()))
         image = QtGui.QImage(renderer.defaultSize() * (1200 / renderer.defaultSize().width()),
                              QtGui.QImage.Format_Grayscale8)
         image.fill(QtCore.Qt.white)
@@ -100,12 +100,12 @@ def _check(report: dict):
         gray = np.frombuffer(image.constBits(), np.uint8).reshape(
             image.height(), image.bytesPerLine())[:, :image.width()].copy()
         gray = cv2.copyMakeBorder(gray, 40, 40, 40, 40, cv2.BORDER_CONSTANT, value=255)
-        expect(Detector(target).detect(gray) is not None, f"target {pattern}")
+        expect(target.detect(gray) is not None, f"target {pattern}")
 
     # Bundled files
     expect(not resources.app_icon().pixmap(32, 32).isNull(), "application icon")
     expect(not QtGui.QPixmap(resources.resource_path("logo.png")).isNull(), "logo")
-    logo = theme.company_logo(resources.resource_path("mesh-ar.svg"), 22).pixmap()
+    logo = theme.company_logo(22).pixmap()
     expect(logo.width() > 1, "company logo")
     for code in theme.FLAGS:
         expect(not theme.flag(code).pixmap(theme.FLAG_SIZE).isNull(), f"flag {code}")
@@ -136,8 +136,7 @@ def _check(report: dict):
     window.about()
 
     # Language change rebuilds the window and loads Qt's own translation
-    window.change_language("en")
-    window = app.window
-    window.change_language("it")
+    app.change_language("en")
+    app.change_language("it")
     expect(not app.translator.isEmpty(), "Qt translation")
     app.window.close()

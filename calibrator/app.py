@@ -1,35 +1,70 @@
-"""Creation and start of the application."""
+"""The application: what lives as long as the program, and the interface language."""
 from __future__ import annotations
 
 import sys
 
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtWidgets
 
+from . import i18n
+from .i18n import tr
 from .resources import APP_NAME, ORG_NAME, app_icon
+from .session import CalibrationSession
 from .storage.rig import RigStore
 from .storage.settings import Settings
 from .ui import theme
-from .ui.language import use_language
 from .ui.main_window import MainWindow
 
 
-def create_app() -> QtWidgets.QApplication:
-    """The application with its main window, ready to run."""
-    if sys.platform == "win32":  # correct icon in the taskbar
-        import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MeshAR.IntrinsicsCalibrator")
-    app = QtWidgets.QApplication(sys.argv)
-    theme.apply(app)
-    app.setApplicationName(APP_NAME)
-    app.setOrganizationName(ORG_NAME)
-    app.setWindowIcon(app_icon())
-    settings = Settings.load()
-    use_language(app, settings.language)
-    app.window = MainWindow(RigStore(), settings)
-    app.window.showMaximized()
-    return app
+class Application(QtWidgets.QApplication):
+    """Reads the user's files and shows the main window."""
 
+    def __init__(self):
+        if sys.platform == "win32":  # correct icon in the taskbar
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+                "MeshAR.IntrinsicsCalibrator")
+        super().__init__(sys.argv)
+        theme.apply(self)
+        self.setApplicationName(APP_NAME)
+        self.setOrganizationName(ORG_NAME)
+        self.setWindowIcon(app_icon())
+        self.store = RigStore()
+        self.settings = Settings.load()
+        self.translator: QtCore.QTranslator | None = None
+        self._use_language(self.settings.language)
+        self.window = self._new_window()
+        self.window.showMaximized()
 
-def main():
-    """Entry point: runs the application until its window is closed."""
-    sys.exit(create_app().exec())
+    def change_language(self, code: str):
+        """Saves the choice and rebuilds the window; only reachable from the rig page."""
+        if code == i18n.language():
+            return
+        error = None
+        try:
+            self.settings.update(language=code)
+        except OSError as exc:
+            error = exc
+        self._use_language(code)
+        old, self.window = self.window, self._new_window()
+        self.window.restoreGeometry(old.saveGeometry())
+        self.window.show()
+        if error:
+            self.window.statusBar().showMessage(
+                tr("Settings not saved: {error}").format(error=error))
+        old.close()
+        old.deleteLater()
+
+    def _new_window(self) -> MainWindow:
+        window = MainWindow(self.store, CalibrationSession(self.store, self.settings))
+        window.language_requested.connect(self.change_language)
+        return window
+
+    def _use_language(self, code: str):
+        """Sets the language of the app and of Qt's own buttons (Yes, No, Cancel)."""
+        i18n.set_language(code)
+        if self.translator:
+            self.removeTranslator(self.translator)
+        self.translator = QtCore.QTranslator(self)
+        folder = QtCore.QLibraryInfo.path(QtCore.QLibraryInfo.TranslationsPath)
+        if self.translator.load(f"qtbase_{i18n.language()}", folder):
+            self.installTranslator(self.translator)

@@ -1,8 +1,7 @@
 """Interface languages: English strings in the code, Italian translations here."""
 from __future__ import annotations
 
-from .storage.models import Language
-
+from .models import Language
 
 _language = Language.EN
 
@@ -38,7 +37,7 @@ IT = {
     "The marker must be smaller than the square": "Il marker deve essere più piccolo del quadrato",
     "{dictionary} does not have enough markers for this board":
         "{dictionary} non ha abbastanza marker per questa board",
-    # vision/samples.py, vision/calibration.py
+    # vision/intrinsics.py
     "X": "X",
     "Y": "Y",
     "Size": "Dimensione",

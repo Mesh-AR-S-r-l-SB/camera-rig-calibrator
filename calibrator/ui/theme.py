@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from PySide6 import QtCore, QtGui, QtSvg, QtWidgets
 
+from ..resources import resource_path
+
 # primary: brand-400 on the dark theme, brand-600 on the light one, as on the website
 DARK = {"bg": "#18181b", "elevated": "#27272a", "accented": "#3f3f46",
         "text": "#e4e4e7", "highlighted": "#ffffff", "muted": "#9f9fa9",
@@ -71,10 +73,10 @@ def flag(code: str) -> QtGui.QIcon:
     return QtGui.QIcon(pixmap)
 
 
-def company_logo(path: str, height: int) -> QtWidgets.QLabel:
+def company_logo(height: int) -> QtWidgets.QLabel:
     """The Mesh AR logo, with its lettering in the current text colour."""
     app = QtWidgets.QApplication.instance()
-    with open(path, encoding="utf-8") as f:
+    with open(resource_path("mesh-ar.svg"), encoding="utf-8") as f:
         svg = f.read().replace("currentColor", app.palette().windowText().color().name())
     renderer = QtSvg.QSvgRenderer(QtCore.QByteArray(svg.encode()))
     size = renderer.defaultSize().scaled(10_000, height, QtCore.Qt.KeepAspectRatio)

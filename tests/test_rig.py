@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import yaml
 
-from calibrator.storage.models import Intrinsics
+from calibrator.models import Intrinsics
 from calibrator.storage.rig import Camera, Extrinsics, RigStore
 from calibrator.storage.settings import Settings
 
@@ -18,7 +18,7 @@ def intrinsics(rms=0.2):
 
 
 def calibrated(**values):
-    camera = Camera().with_intrinsics(intrinsics(), intrinsics().K)
+    camera = Camera().with_intrinsics(intrinsics())
     return replace(camera, **values)
 
 
@@ -81,7 +81,7 @@ def test_invalid_camera_is_isolated(tmp_path):
     assert stored(path, "c") == broken
     store.put("c", store.cameras["c"].with_setup("3", (640, 480)))
     assert stored(path, "c") == {**broken, "source": "3", "resolution": [640, 480]}
-    store.put("c", store.cameras["c"].with_intrinsics(intrinsics(), intrinsics().K))
+    store.put("c", store.cameras["c"].with_intrinsics(intrinsics()))
     camera = RigStore(path).cameras["c"]
     assert camera.error is None and camera.status == "Intrinsics · 0.20 px"
     assert camera.extra == {"note": "left"}
@@ -168,7 +168,7 @@ def test_settings_and_stored_calibration(tmp_path):
 
     calib = Intrinsics("plumb_bob", (640, 480), np.eye(3) * 500, np.zeros(5), 0.2)
     store = RigStore(tmp_path / "cameras.yaml")
-    store.put("a", Camera().with_intrinsics(calib, calib.K))
+    store.put("a", Camera().with_intrinsics(calib))
     back = RigStore(store.path).cameras["a"].intrinsics
     assert back.image_size == (640, 480) and back.rms == 0.2
     assert np.array_equal(back.K, calib.K)
@@ -179,7 +179,7 @@ def test_camera_info_format(tmp_path):
     """A calibration is converted to the ROS camera_info fields, with matrices of the right size."""
     calib = Intrinsics("plumb_bob", (640, 480), np.eye(3) * 500, np.zeros(5), 0.2)
     store = RigStore(tmp_path / "cameras.yaml")
-    store.put("cam", Camera().with_intrinsics(calib, calib.K))
+    store.put("cam", Camera().with_intrinsics(calib))
     info = stored(store.path, "cam")
     assert info["distortion_model"] == "plumb_bob" and info["camera_name"] == "cam"
     assert len(info["camera_matrix"]["data"]) == 9

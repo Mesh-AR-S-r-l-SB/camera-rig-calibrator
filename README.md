@@ -52,14 +52,17 @@ They run `dist\IntrinsicsCalibrator.exe` (or the file in `IC_EXE`) through the w
 
 | In `calibrator/` | Content |
 |---|---|
-| `vision/` | targets and detection, samples, calibration, image sources |
-| `storage/` | camera file, saved parameters, ROS `camera_info` format |
+| `app.py` | start of the application and choice of the language |
 | `ui/` | main window, rig page, calibration page and their widgets |
-| `session.py` | calibration of one camera: samples, coverage and result, without interface code |
-| `app.py` | creation and start of the application |
+| `session.py` | calibration of one camera, from the first frame to saving, without interface code |
+| `vision/` | targets and detection, image sources, intrinsic calibration |
+| `storage/` | camera file, saved parameters, ROS `camera_info` format |
+| `models.py` | data shared by all the parts: intrinsics, target patterns, distortion models |
 | `resources.py` | application identity and bundled files |
 | `i18n.py` | interface translations |
 | `selftest.py` | end-to-end check behind `--self-test` |
+
+Each part uses only the ones below it: see the [class diagrams](docs/classes/README.md).
 
 Dependencies are declared in `pyproject.toml`; `constraints.txt` pins the versions used by CI and by releases.
 

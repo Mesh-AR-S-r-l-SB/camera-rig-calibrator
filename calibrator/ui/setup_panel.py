@@ -4,15 +4,15 @@ from __future__ import annotations
 from PySide6 import QtCore, QtWidgets
 
 from ..i18n import tr
-from ..storage.models import ArucoDict, Model, Pattern
+from ..models import ArucoDict, Model, Pattern
 from ..storage.settings import Settings
-from ..vision.board import Board, board_svg
 
 
 class SetupPanel(QtWidgets.QWidget):
     """Target description and calibration options."""
 
     changed = QtCore.Signal(str)  # key of the modified setting
+    export_requested = QtCore.Signal()  # printable target
     message = QtCore.Signal(str)  # for the status bar
 
     def __init__(self, settings: Settings):
@@ -44,7 +44,7 @@ class SetupPanel(QtWidgets.QWidget):
             self.dict_combo.addItem(dictionary, dictionary)
         gen = QtWidgets.QPushButton("SVG…")
         gen.setToolTip(tr("Generate a printable target (SVG)"))
-        gen.clicked.connect(self._export_board)
+        gen.clicked.connect(self.export_requested)
         kind = QtWidgets.QHBoxLayout()
         kind.addWidget(self.pattern, 1)
         kind.addWidget(gen)
@@ -158,17 +158,3 @@ class SetupPanel(QtWidgets.QWidget):
         except OSError as exc:
             self.message.emit(tr("Settings not saved: {error}").format(error=exc))
         self.changed.emit(key)
-
-    # -------------------------------------------------------------- Target
-    def _export_board(self):
-        try:
-            svg = board_svg(Board.from_settings(self.settings))
-        except Exception as exc:  # noqa: BLE001
-            QtWidgets.QMessageBox.warning(self, tr("Invalid target"), str(exc))
-            return
-        path, _ = QtWidgets.QFileDialog.getSaveFileName(self, tr("Save target"), "target.svg",
-                                                        "SVG (*.svg)")
-        if path:
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write(svg)
-            self.message.emit(tr("Print at 100% (actual size) and check the side with a ruler"))
