@@ -10,6 +10,7 @@ from ..i18n import tr
 from ..models import Language
 from ..storage.rig import Camera, RigStore
 from . import theme
+from .rig_view import RigView
 
 
 def _resolution_spins(width: int, height: int):
@@ -116,6 +117,12 @@ class RigPage(QtWidgets.QWidget):
         self.table.itemSelectionChanged.connect(self._update_buttons)
         self.table.cellDoubleClicked.connect(lambda *_: self._open())
 
+        self.view = RigView()
+        self.contents = QtWidgets.QStackedWidget()  # the list, or the rig in 3D
+        self.contents.addWidget(self.table)
+        self.contents.addWidget(self.view)
+        self.hint = QtWidgets.QLabel()
+
         def button(text, slot):
             b = QtWidgets.QPushButton(text)
             b.clicked.connect(lambda _: slot())
@@ -127,6 +134,7 @@ class RigPage(QtWidgets.QWidget):
         self.remove_btn = button(tr("Remove"), self._remove)
         self.export_btn = button(tr("Export…"), self._export)
         self.export_btn.setToolTip(tr("Save a copy of the camera file"))
+        self.view_btn = button("", self._toggle_view)
         self.calibrate_btn = button(tr("Calibrate"), self.extrinsics_requested.emit)
         self.calibrate_btn.setToolTip(
             tr("Extrinsic calibration: needs at least two cameras with valid intrinsics"))
@@ -134,6 +142,7 @@ class RigPage(QtWidgets.QWidget):
         actions.addWidget(self.remove_btn)
         actions.addStretch(1)
         actions.addWidget(self.export_btn)
+        actions.addWidget(self.view_btn)
         actions.addWidget(self.calibrate_btn)
 
         header = QtWidgets.QHBoxLayout()
@@ -163,9 +172,10 @@ class RigPage(QtWidgets.QWidget):
 
         layout = QtWidgets.QVBoxLayout(self)
         layout.addLayout(header)
-        layout.addWidget(QtWidgets.QLabel(tr("Double-click a camera to calibrate its intrinsics")))
-        layout.addWidget(self.table, 1)
+        layout.addWidget(self.hint)
+        layout.addWidget(self.contents, 1)
         layout.addLayout(actions)
+        self._show_contents(self.table)
 
     # --------------------------------------------------------------- List
     def reload(self, select: str | None = None):
@@ -188,6 +198,26 @@ class RigPage(QtWidgets.QWidget):
                 self.table.selectRow(row)
         self.calibrate_btn.setEnabled(
             sum(camera.has_valid_intrinsics for camera in cameras.values()) >= 2)
+        self.view.show_cameras(cameras)
+        self.view_btn.setEnabled(bool(self.view.cameras))
+        self.view_btn.setToolTip("" if self.view.cameras else
+                                 tr("No camera has a pose yet: calibrate the rig first"))
+        if not self.view.cameras:
+            self._show_contents(self.table)
+        else:
+            self._update_buttons()
+
+    def _toggle_view(self):
+        self._show_contents(self.view if self.contents.currentWidget() is self.table
+                            else self.table)
+
+    def _show_contents(self, widget: QtWidgets.QWidget):
+        """Shows the list or the 3D view, with the texts and buttons that go with it."""
+        self.contents.setCurrentWidget(widget)
+        listed = widget is self.table
+        self.view_btn.setText(tr("3D view") if listed else tr("Camera list"))
+        self.hint.setText(tr("Double-click a camera to calibrate its intrinsics") if listed
+                          else tr("Drag to rotate, wheel to zoom, double-click to reset the view"))
         self._update_buttons()
 
     def selected(self) -> str | None:
@@ -195,8 +225,10 @@ class RigPage(QtWidgets.QWidget):
         return self.table.item(rows[0].row(), 0).text() if rows else None
 
     def _update_buttons(self):
+        # in the 3D view the selected row is not in sight
+        listed = self.contents.currentWidget() is self.table
         for b in (self.edit_btn, self.remove_btn):
-            b.setEnabled(self.selected() is not None)
+            b.setEnabled(listed and self.selected() is not None)
         self.export_btn.setEnabled(self.table.rowCount() > 0)
 
     # ------------------------------------------------------------ Actions

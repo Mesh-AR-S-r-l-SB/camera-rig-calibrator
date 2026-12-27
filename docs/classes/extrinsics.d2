@@ -49,6 +49,8 @@ session: {
     class: contract
     +views: "list[dict[str, Detection]]"
     +poses: "dict[str, Extrinsics]"
+    +origin: int | None
+    +setting_origin: bool
     +reference: str
     +ready: bool
     +missing: "list[str]"
@@ -57,7 +59,6 @@ session: {
     "+add(name, image, det, now)": "tuple[bool, str]"
     "+forget(name)": None
     "+view_count(name)": int
-    "+set_reference(name)": None
     "+save_warning()": "tuple[str, str] | None"
     "+save()": None
   }
@@ -74,7 +75,7 @@ vision: {
     tooltip: "Finds the poses of the cameras that share enough views of the target"
     shape: class
     class: plain
-    "+calibrate_rig(intrinsics, views, reference, reject)": "dict[str, Extrinsics]"
+    "+calibrate_rig(intrinsics, views, reference, reject, origin)": "dict[str, Extrinsics]"
     "+linked_cameras(views, reference)": "set[str]"
   }
   _Observation: {
@@ -112,7 +113,7 @@ models: {
     class: data
   }
   Extrinsics: {
-    tooltip: "Pose of a camera in the frame of the reference camera"
+    tooltip: "Pose of a camera in the world frame"
     shape: class
     class: data
   }

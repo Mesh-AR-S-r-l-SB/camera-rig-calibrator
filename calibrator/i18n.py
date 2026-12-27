@@ -65,15 +65,24 @@ IT = {
     "Target detected by {count} cameras - hold still":
         "Target rilevato da {count} camere - tieni fermo",
     "View {count} captured by {cameras} cameras": "Vista {count} acquisita da {cameras} camere",
+    "Hold the target still to set the origin": "Tieni fermo il target per impostare l'origine",
+    "Origin set, seen by {cameras}": "Origine impostata, vista da {cameras}",
+    "The target at the origin cannot be used: set the origin again":
+        "Il target nell'origine non è utilizzabile: imposta di nuovo l'origine",
     # ui/extrinsics_page.py
-    "The poses are given in the frame of this camera":
-        "Le pose sono espresse nel sistema di riferimento di questa camera",
-    "Reference camera": "Camera di riferimento",
+    "Place the target where the world starts, then press: x goes to the right of the "
+    "print, y out of it, z towards its bottom":
+        "Appoggia il target dove deve stare l'origine del mondo, poi premi: x va a destra "
+        "della stampa, y esce dalla stampa, z va verso il basso della stampa",
+    "Set origin": "Imposta origine",
+    "Waiting for a still target…": "In attesa del target fermo…",
+    "The cameras that see the origin need more views shared with the others":
+        "Le camere che vedono l'origine hanno bisogno di altre viste in comune con le altre",
+    "Set the origin to be able to save": "Imposta l'origine per poter salvare",
     "Views": "Viste",
     "RMS (px)": "RMS (px)",
     "Distance (mm)": "Distanza (mm)",
-    "From the reference camera: check it with a ruler":
-        "Dalla camera di riferimento: verificala con un righello",
+    "From the origin: check it with a ruler": "Dall'origine: verificala con un righello",
     "Save to the rig file (once every linked camera has {count} views)":
         "Salva nel file del rig (quando ogni camera collegata ha {count} viste)",
     "Poses · {count} views": "Pose · {count} viste",
@@ -128,6 +137,14 @@ IT = {
     "Double-click a camera to calibrate its intrinsics":
         "Doppio clic su una camera per calibrarne gli intrinseci",
     "Cannot read the camera file": "File delle camere non leggibile",
+    "3D view": "Vista 3D",
+    "Camera list": "Elenco camere",
+    "Drag to rotate, wheel to zoom, double-click to reset the view":
+        "Trascina per ruotare, rotella per lo zoom, doppio clic per reimpostare la vista",
+    "No camera has a pose yet: calibrate the rig first":
+        "Nessuna camera ha ancora una posa: calibra prima il rig",
+    # ui/rig_view.py
+    "Grid: {step} mm": "Griglia: {step} mm",
     "Add camera": "Aggiungi camera",
     "Edit camera": "Modifica camera",
     "Save failed": "Salvataggio fallito",

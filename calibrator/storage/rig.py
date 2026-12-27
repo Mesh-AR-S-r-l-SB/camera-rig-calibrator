@@ -5,8 +5,8 @@ Format: `version` and `cameras`, a dictionary name -> camera data:
 `rms` and `calibrated_at`. If the source is changed afterwards, `calibrated_source`
 keeps the one the calibration was made on. Extrinsic calibration adds `extrinsics` to every camera
 it includes: the pose of the camera (`rotation_matrix`, and `translation` in metres) and its own
-`rms`. The frame is that of the reference camera, whose pose is the identity: a point X of the
-camera is at rotation_matrix @ X + translation.
+`rms`. A point X of the camera is at rotation_matrix @ X + translation in the world, whose origin
+is on the target as placed when calibrating, with y out of it (see vision/extrinsics.py).
 """
 from __future__ import annotations
 

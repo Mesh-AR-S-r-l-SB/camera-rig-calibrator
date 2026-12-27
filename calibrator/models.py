@@ -98,10 +98,10 @@ class Intrinsics:
 
 @dataclass(frozen=True, eq=False)
 class Extrinsics:
-    """Pose of a camera in the frame of the reference camera of the rig."""
+    """Pose of a camera in the world frame of the rig."""
 
     rms: float | None = None               # reprojection error, None if not known
-    rotation: np.ndarray | None = None     # 3x3, from the camera to the reference
+    rotation: np.ndarray | None = None     # 3x3, from the camera to the world
     translation: np.ndarray | None = None  # position of the camera, metres
     # How a calibration just made went; not stored
     views: int = 0                         # how many detections of the camera it was given

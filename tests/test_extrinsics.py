@@ -113,6 +113,33 @@ def test_outlier_detections_are_rejected():
     assert calibrate_rig(INTRINSICS, views, "left", reject_outliers=False)["right"].rms > 1
 
 
+@pytest.mark.parametrize("seen_by", [("left", "middle", "right"), ("right",)])
+def test_poses_are_in_the_frame_of_the_origin_view(seen_by):
+    """The world starts on the first point of the target of the chosen view, with y out of its printed side."""
+    R = cv2.Rodrigues(np.array([0.3, -0.6, 0.2]))[0]
+    origin = np.array([-0.1, -0.05, 1.0])
+    points = BOARD.object_points() @ R.T + origin
+    last = {n: Detection(BOARD, project(n, points).astype(np.float32), np.arange(len(points)))
+            for n in seen_by}
+    poses = calibrate_rig(INTRINSICS, [*make_views(), last], "left", origin=20)
+    world = np.column_stack([R[:, 0], -R[:, 2], R[:, 1]])  # its axes, in the simulation
+    assert set(poses) == set(POSES)
+    for name, pose in poses.items():
+        Rc, tc = POSES[name]
+        assert np.linalg.norm(pose.translation - world.T @ (tc - origin)) < 0.005, name
+        angle = np.linalg.norm(cv2.Rodrigues(pose.rotation.T @ world.T @ Rc)[0])
+        assert np.degrees(angle) < 0.3, name
+
+
+def test_the_origin_survives_outlier_rejection():
+    """Outliers in the origin view are dropped, but not all of its detections."""
+    views = make_views()
+    views[5]["right"] = Detection(BOARD, views[5]["right"].corners + np.float32([40, 0]),
+                                  views[5]["right"].ids)
+    poses = calibrate_rig(INTRINSICS, views, "left", origin=5)
+    assert set(poses) == set(POSES) and all(p.rms < 0.3 for p in poses.values())
+
+
 def draw(board, side=40):
     """The printed target, face on, with the position of its points."""
     cells = np.indices((board.rows + 1, board.cols + 1)).sum(axis=0) % 2
@@ -197,10 +224,11 @@ def test_result_is_saved_in_the_rig(session):
     for i, view in enumerate(make_views(TARGET_VIEWS)):
         assert not session.ready
         show(session, view, 10 * i)
+    assert not session.ready  # without an origin the frame is not the wanted one
+    set_origin(session, make_views(1, seed=1)[0], 200)
     job = session.next_job()
     assert session.next_job() is None and session.accept(job, job())
     assert session.ready and session.missing == ["new"]
-    check_poses(session.poses)
     session.save()
     assert not session.unsaved
     cameras = RigStore(store.path).cameras
@@ -215,17 +243,25 @@ def test_result_is_saved_in_the_rig(session):
     assert len(entry["extrinsics"]["translation"]) == 3
 
 
-def test_changing_reference_voids_the_result(session):
-    """A result that refers to the previous reference camera is discarded and asked for again."""
+def set_origin(session, view, start, names=None):
+    """Sets the origin on the target held still."""
+    session.setting_origin = True
+    assert any(added for added, _ in show(session, view, start, names))
+    assert not session.setting_origin
+
+
+def test_setting_the_origin_voids_the_result(session):
+    """A result in the previous frame is discarded; one camera is enough to give the new one."""
     session.settings.accept_all = True
-    for i, view in enumerate(make_views(4)):
+    views = make_views(5)
+    for i, view in enumerate(views[:4]):
         show(session, view, 10 * i)
     job = session.next_job()
-    session.set_reference("right")
+    set_origin(session, views[4], 50, ["right"])
     assert not session.accept(job, job()) and not session.poses
+    assert session.reference == "right" and session.view_count("right") == session.view_count("left")
     job = session.next_job()
-    assert session.accept(job, job())
-    check_poses(session.poses, "right")
+    assert session.accept(job, job()) and set(session.poses) == set(POSES)
 
 
 def test_only_valid_intrinsics_are_used(tmp_path):

@@ -56,6 +56,12 @@ ui: {
     "+reload(select)": None
     "+selected()": "str | None"
   }
+  RigView: {
+    tooltip: "3D view of the rig: the world frame and the poses of the cameras, to turn and zoom"
+    shape: class
+    class: plain
+    "+show_cameras(cameras)": None
+  }
   CameraDialog: {
     tooltip: "Asks for name, source and resolution of a camera"
     shape: class
@@ -159,6 +165,10 @@ ui.about -> ui.LicensesDialog: {
 }
 ui.RigPage <-> storage.RigStore: store {
   class: needs
+  target-arrowhead: 1
+}
+ui.RigPage <-> ui.RigView: view {
+  class: owns
   target-arrowhead: 1
 }
 ui.RigPage -> ui.CameraDialog: {

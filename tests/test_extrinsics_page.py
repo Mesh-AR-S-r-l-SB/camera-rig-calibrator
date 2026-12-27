@@ -65,7 +65,7 @@ def app(monkeypatch):
 
 
 def test_full_flow(app, tmp_path, monkeypatch):
-    """Three simulated cameras see a moving target: the window collects the views, finds the distances between the cameras within 2 mm and saves them."""
+    """Three simulated cameras see a moving target: the window collects the views, finds where the cameras are from the origin and saves them."""
     scene = Scene()
 
     class FakeSource:
@@ -105,6 +105,8 @@ def test_full_flow(app, tmp_path, monkeypatch):
             assert time.monotonic() < end, page.state.text()
             app.processEvents(QtCore.QEventLoop.AllEvents, 50)
 
+    page.origin_btn.click()
+    R, t = scene.pose  # of the sheet, whose first inner corner is two squares in
     while not page.save_btn.isEnabled():
         count = len(page.session.views)
         wait(lambda: len(page.session.views) > count or page.save_btn.isEnabled())
@@ -118,7 +120,17 @@ def test_full_flow(app, tmp_path, monkeypatch):
     assert window.pages.currentWidget() is window.rig_page and not page.tiles and not questions
     for name, x in zip("abc", BASELINES.values()):
         camera = RigStore(store.path).cameras[name]
-        assert np.abs(camera.extrinsics.translation - [x, 0, 0]).max() < 0.002
-        assert np.abs(camera.extrinsics.rotation - np.eye(3)).max() < 0.005
+        on_target = R.T @ ([x, 0, 0] - t) - [2 * SQUARE, 2 * SQUARE, 0]
+        to_world = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]])
+        assert np.abs(camera.extrinsics.translation - to_world @ on_target).max() < 0.008
+        assert np.abs(camera.extrinsics.rotation - to_world @ R.T).max() < 0.008
         assert camera.status.startswith(("Calibrated", "Calibrata"))
+
+    rig = window.rig_page
+    assert rig.view_btn.isEnabled()
+    rig.view_btn.click()
+    assert rig.contents.currentWidget() is rig.view and list(rig.view.cameras) == ["a", "b", "c"]
+    assert not rig.view.grab().isNull() and not rig.edit_btn.isEnabled()
+    rig.view_btn.click()
+    assert rig.contents.currentWidget() is rig.table
     window.close()

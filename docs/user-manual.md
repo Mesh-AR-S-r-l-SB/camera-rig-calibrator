@@ -68,6 +68,7 @@ The application opens on the list of rig cameras.
 | *Edit…* | Changes name, source or resolution of the selected camera |
 | *Remove* | Deletes the selected camera **and its calibration**, after confirmation |
 | *Export…* | Saves a copy of the whole camera file |
+| *3D view* | Shows where the cameras are, instead of the list: see [The 3D view](#the-3d-view). Enabled with at least one camera with a pose |
 | *Calibrate* | Finds the poses of the cameras: see [Calibrate the rig](#calibrate-the-rig). Enabled with at least two cameras with valid intrinsics |
 
 A camera has:
@@ -144,16 +145,16 @@ When you open a calibrated camera, the panel and the preview show the saved cali
 
 ## Calibrate the rig
 
-Finds position and orientation of every camera with respect to one of them, the **reference camera**. All the cameras need valid intrinsics first; the others are left out.
+Finds position and orientation of every camera in a **world frame** that you place with the target. All the cameras need valid intrinsics first; the others are left out.
 
 Press *Calibrate* in the camera list: all the cameras open together.
 
 1. **Set the target.** It must not look the same upside down: use a ChArUco, a chessboard with an even number of inner corners on one side and an odd one on the other (as the default 9×6), or asymmetric circles with an odd number of rows. The real dimensions matter: they set the scale of the distances.
-2. **Choose the reference camera.** It can be changed at any time without losing the views.
+2. **Set the origin.** Place the target where the world must start, usually on the floor at the centre of the scene, then press *Set origin*: the next image of the still target gives the world frame. One camera is enough to see it, two or more are more accurate. It can be set again at any time without losing the views.
 3. **Show the target to two or more cameras at once and hold it still.** A view is captured after one second. The cameras are not synchronised, so a target in motion would be seen in different places.
-4. **Repeat** in different positions, distances and tilts, until every camera has 10 views. The cameras need not all see the target together, but each must share at least 3 views with one already linked to the reference.
-5. **Check the result**, updated after every view. *Distance* is measured from the reference camera: compare it with a ruler. Hold the pointer on a row to read the position on the three axes.
-6. Press **SAVE**. If some cameras of the rig have no pose, you are asked to confirm.
+4. **Repeat** in different positions, distances and tilts, until every camera has 10 views. The cameras need not all see the target together, but each must share at least 3 views with one already linked to the cameras that see the origin.
+5. **Check the result**, updated after every view. *Distance* is measured from the origin: compare it with a ruler. Hold the pointer on a row to read the position on the three axes.
+6. Press **SAVE**, available once the origin is set. If some cameras of the rig have no pose, you are asked to confirm.
 
 Saving replaces the poses of the whole rig: a camera left out loses the one it had, because it referred to a different calibration.
 
@@ -166,6 +167,14 @@ Saving replaces the poses of the whole rig: a camera left out loses the one it h
 An RMS above 1 px usually means wrong intrinsics, a bent target or a camera that moved. If a camera moves after the calibration, repeat it.
 
 With *Max movement* at 0 the target may move: do this only if the cameras are synchronised.
+
+### The 3D view
+
+*3D view*, in the camera list, draws the saved poses; *Camera list* goes back. Drag to rotate, use the wheel to zoom, double-click to reset.
+
+- The coloured axes are the world frame: x red, y green, z blue.
+- The grid is the plane y = 0, the one of the target at the origin; the side of a square is written at the bottom left. y is drawn upwards, as with the target lying on the floor.
+- Each camera is a pyramid opening towards where it looks, with a triangle on the upper side of its image. Its size is not to scale. The dashed line drops to the grid, and the number is the distance from the origin.
 
 ## Calibration options
 
@@ -220,7 +229,9 @@ cameras:
       rms: 0.25
 ```
 
-`extrinsics` is the pose of the camera in the frame of the reference camera, in metres: a point `X` in the frame of the camera is at `rotation_matrix · X + translation` in that of the reference. OpenCV functions such as `projectPoints` need the inverse. The reference camera has the identity matrix and a zero translation. The axes are the ones of OpenCV: x to the right, y down, z forward.
+`extrinsics` is the pose of the camera in the world frame, in metres: a point `X` in the frame of the camera is at `rotation_matrix · X + translation` in the world. OpenCV functions such as `projectPoints` need the inverse. The axes of the camera are the ones of OpenCV: x to the right, y down, z forward.
+
+The world is right-handed. Its origin is the first point of the target (chessboard: first inner corner at the top left; ChArUco: top left corner of the board; circles: first circle), x goes to the right of the print, y out of the printed side and z towards the bottom of the print. With the target on the floor, y is up.
 
 A camera that has not been calibrated only has `source` and `resolution`. If the source is changed after a calibration, `calibrated_source` records the one it was made on: do not use that calibration for the new source. The calibration is valid **only at the resolution it was made at**, so calibrate at the resolution you will use.
 

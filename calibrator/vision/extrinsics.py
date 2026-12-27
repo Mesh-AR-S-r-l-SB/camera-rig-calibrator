@@ -1,6 +1,10 @@
 """Extrinsic calibration: poses of the rig cameras from views of a target they share.
 
 A transform (R, t) named `b_from_a` takes the coordinates of a point in a to those in b.
+
+The world frame is given by the target in one view, the origin view: it starts at the first point
+of the target, with x to the right of the print, y out of the printed side and z towards the bottom
+of the print. With the target on the floor y is up.
 """
 from __future__ import annotations
 
@@ -18,6 +22,8 @@ from .board import Detection
 MIN_SHARED = 3        # views two cameras must share for their relative pose to be trusted
 MIN_POINTS = 6        # points of the target a camera must see
 _MAX_CANDIDATES = 15  # views tried to find the first estimate of a relative pose
+# Rotation from the axes of the world to the ones of the target in the origin view
+_TARGET_FROM_WORLD = np.array([[1.0, 0, 0], [0, 0, 1], [0, -1, 0]])
 
 Transform = tuple[np.ndarray, np.ndarray]  # rotation (3,3), translation (3,) in metres
 View = Mapping[str, Detection]             # the target at one moment, by camera name
@@ -235,17 +241,26 @@ def _refine(observations: list[_Observation], cameras: dict[str, Transform],
 
 
 # ------------------------------------------------------------- Calibration
-def _as_views(observations: list[_Observation]) -> list[dict[str, _Observation]]:
-    """The observations grouped by view, without the ones no other camera shares."""
+def _as_views(observations: list[_Observation],
+              origin: int | None = None) -> list[dict[str, _Observation]]:
+    """The observations grouped by view, without the ones no other camera shares.
+
+    The origin view stays even if a single camera sees it: it gives the world frame.
+    """
     views: dict[int, dict[str, _Observation]] = {}
     for o in observations:
         views.setdefault(o.view, {})[o.camera] = o
-    return [view for view in views.values() if len(view) > 1]
+    return [view for i, view in views.items() if len(view) > 1 or i == origin]
 
 
 def calibrate_rig(intrinsics: Mapping[str, Intrinsics], views: Sequence[View], reference: str,
-                  reject_outliers: bool = True) -> dict[str, Extrinsics]:
-    """Poses of the cameras linked to `reference`, optionally dropping outlier detections."""
+                  reject_outliers: bool = True,
+                  origin: int | None = None) -> dict[str, Extrinsics]:
+    """Poses of the cameras linked to `reference`, optionally dropping outlier detections.
+
+    They are given in the world frame of the view `origin`, without one in the frame of
+    `reference`.
+    """
     observations = [o for i, view in enumerate(views) for name, det in view.items()
                     if (o := _observe(name, i, intrinsics[name], det))]
     linked = linked_cameras(_as_views(observations), reference)
@@ -255,12 +270,14 @@ def calibrate_rig(intrinsics: Mapping[str, Intrinsics], views: Sequence[View], r
 
     def keep(items: list[_Observation]) -> list[_Observation]:
         """The ones that say something on the linked cameras."""
-        return [o for view in _as_views([o for o in items if o.camera in linked])
+        return [o for view in _as_views([o for o in items if o.camera in linked], origin)
                 for o in view.values()]
 
     observations = keep(observations)
     given = Counter(o.camera for o in observations)
     while True:
+        if origin is not None and all(o.view != origin for o in observations):
+            raise ValueError(tr("The target at the origin cannot be used: set the origin again"))
         path = _links(_as_views(observations), reference)
         cameras, targets = _refine(
             observations, *_first_estimate(observations, path, reference), reference)
@@ -273,8 +290,11 @@ def calibrate_rig(intrinsics: Mapping[str, Intrinsics], views: Sequence[View], r
         worst: dict[int, float] = {}
         for o, e in zip(observations, errors):
             worst[o.view] = max(e, worst.get(o.view, threshold))
-        good = keep([o for o, e in zip(observations, errors)
-                     if e <= threshold or e < worst[o.view]])
+        # The origin view cannot be left without detections
+        anchor = min(((e, i) for i, (o, e) in enumerate(zip(observations, errors))
+                      if o.view == origin), default=(0, None))[1]
+        good = keep([o for i, (o, e) in enumerate(zip(observations, errors))
+                     if i == anchor or e <= threshold or e < worst[o.view]])
         if len(good) == len(observations) or \
                 linked_cameras(_as_views(good), reference) != linked:
             break
@@ -283,10 +303,14 @@ def calibrate_rig(intrinsics: Mapping[str, Intrinsics], views: Sequence[View], r
     if not np.isfinite(errors).all():
         raise ValueError(tr("Calibration does not converge: collect more varied views"))
 
+    reference_from_world = np.eye(3), np.zeros(3)
+    if origin is not None:
+        reference_from_world = _compose(targets[origin], (_TARGET_FROM_WORLD, np.zeros(3)))
+
     poses = {}
     for name in intrinsics:  # in the order of the rig
         if name in linked:
-            R, t = _inverse(cameras[name])
+            R, t = _inverse(_compose(cameras[name], reference_from_world))
             own = [(len(o.points), e) for o, e in zip(observations, errors) if o.camera == name]
             rms = float(np.sqrt(sum(n * e * e for n, e in own) / sum(n for n, _ in own)))
             # + 0.0: no negative zeros

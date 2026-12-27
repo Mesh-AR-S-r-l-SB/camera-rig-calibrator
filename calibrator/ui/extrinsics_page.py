@@ -99,13 +99,13 @@ class ExtrinsicsPage(SessionPage):
 
         self.poses_box = QtWidgets.QGroupBox()
         box = QtWidgets.QVBoxLayout(self.poses_box)
-        self.reference = QtWidgets.QComboBox()
-        self.reference.setToolTip(tr("The poses are given in the frame of this camera"))
-        self.reference.activated.connect(self._reference_changed)
-        row = QtWidgets.QHBoxLayout()
-        row.addWidget(QtWidgets.QLabel(tr("Reference camera")))
-        row.addWidget(self.reference, 1)
-        box.addLayout(row)
+        self.origin_btn = QtWidgets.QPushButton()
+        self.origin_btn.setCheckable(True)
+        self.origin_btn.setToolTip(tr(
+            "Place the target where the world starts, then press: x goes to the right of the "
+            "print, y out of it, z towards its bottom"))
+        self.origin_btn.clicked.connect(self._origin_clicked)
+        box.addWidget(self.origin_btn)
         self.table = QtWidgets.QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(
             [tr("Name"), tr("Views"), tr("RMS (px)"), tr("Distance (mm)")])
@@ -115,7 +115,7 @@ class ExtrinsicsPage(SessionPage):
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.Stretch)
         self.table.horizontalHeaderItem(3).setToolTip(
-            tr("From the reference camera: check it with a ruler"))
+            tr("From the origin: check it with a ruler"))
         self.table.setMinimumHeight(180)
         box.addWidget(self.table)
         self.state = QtWidgets.QLabel()
@@ -136,13 +136,18 @@ class ExtrinsicsPage(SessionPage):
         """Shows the views collected and the poses found so far."""
         session = self.session
         self.poses_box.setTitle(tr("Poses · {count} views").format(count=len(session.views)))
+        self.origin_btn.setChecked(session.setting_origin)
+        self.origin_btn.setText(tr("Waiting for a still target…") if session.setting_origin
+                                else tr("Set origin"))
         self.table.setRowCount(len(session.cameras))
         for row, name in enumerate(session.cameras):
             pose = session.poses.get(name)
             cells = [name, f"{session.view_count(name)} / {TARGET_VIEWS}", "–", "–"]
             position = ""
             if pose:
-                cells[2:] = [f"{pose.rms:.2f}", f"{np.linalg.norm(pose.translation) * 1000:.1f}"]
+                cells[2] = f"{pose.rms:.2f}"
+            if pose and session.origin is not None:
+                cells[3] = f"{np.linalg.norm(pose.translation) * 1000:.1f}"
                 position = "x {:.1f}  y {:.1f}  z {:.1f} mm".format(*pose.translation * 1000)
             for column, text in enumerate(cells):
                 item = QtWidgets.QTableWidgetItem(text)
@@ -151,16 +156,20 @@ class ExtrinsicsPage(SessionPage):
         super()._update_ui()
 
     def _show_state(self):
-        poses = self.session.poses
+        session, poses = self.session, self.session.poses
         if not poses:
-            self.state.setText(tr("Show the target to two or more cameras at a time"))
+            self.state.setText(
+                tr("Show the target to two or more cameras at a time") if session.origin is None
+                else tr("The cameras that see the origin need more views shared with the others"))
             return
         total = sum(pose.views for pose in poses.values())
         text = tr("{used} / {total} detections used").format(
             used=total - sum(pose.rejected for pose in poses.values()), total=total)
-        apart = [name for name in self.session.cameras if name not in poses]
+        apart = [name for name in session.cameras if name not in poses]
         if apart:
             text += "\n" + tr("Not linked yet: {names}").format(names=", ".join(apart))
+        if session.origin is None:
+            text += "\n" + tr("Set the origin to be able to save")
         self.state.setText(text)
 
     # ----------------------------------------------------------- Settings
@@ -171,11 +180,9 @@ class ExtrinsicsPage(SessionPage):
         if changed:
             self._update_ui()
 
-    def _reference_changed(self):
-        self.session.set_reference(self.reference.currentText())
-        self._show_state()
+    def _origin_clicked(self, checked: bool):
+        self.session.setting_origin = checked
         self._update_ui()
-        self._calibrate()
 
     # ---------------------------------------------------------- Navigation
     def open(self):
@@ -183,8 +190,6 @@ class ExtrinsicsPage(SessionPage):
         self.setup.reload()
         self.session.open()
         names = list(self.session.cameras)
-        self.reference.clear()
-        self.reference.addItems(names)
         columns = math.ceil(math.sqrt(len(names)))
         for i, name in enumerate(names):
             tile = self.tiles[name] = CameraTile(name, self.session)
@@ -231,6 +236,7 @@ class ExtrinsicsPage(SessionPage):
             return
         self.message.emit(message)
         if added:
+            self._show_state()
             self._update_ui()
             self._calibrate()
 
