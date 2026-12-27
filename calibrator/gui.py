@@ -277,9 +277,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.cols = QtWidgets.QSpinBox(minimum=3, maximum=60, value=9)
         self.rows = QtWidgets.QSpinBox(minimum=3, maximum=60, value=6)
         self.square = QtWidgets.QDoubleSpinBox(decimals=2, minimum=0.1, maximum=2000,
-                                               value=25.0, suffix=" mm")
+                                               value=19.0, suffix=" mm")
         self.marker = QtWidgets.QDoubleSpinBox(decimals=2, minimum=0.1, maximum=2000,
-                                               value=18.0, suffix=" mm")
+                                               value=14.0, suffix=" mm")
         self.dict_combo = QtWidgets.QComboBox()
         self.dict_combo.addItems(ARUCO_DICTS)
         self.dict_combo.setCurrentText("DICT_5X5_250")

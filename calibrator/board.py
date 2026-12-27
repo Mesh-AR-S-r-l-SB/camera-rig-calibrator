@@ -28,8 +28,8 @@ class Board:
     pattern: str = "chessboard"
     cols: int = 9
     rows: int = 6
-    square: float = 0.025
-    marker: float = 0.018
+    square: float = 0.019
+    marker: float = 0.014
     dictionary: str = "DICT_5X5_250"
 
     def __post_init__(self):
