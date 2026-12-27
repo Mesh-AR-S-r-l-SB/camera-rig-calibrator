@@ -9,6 +9,7 @@ jobs:
   release:
     # Forgejo: label "windows"; GitHub: windows-latest
     runs-on: ${{ github.server_url == 'https://github.com' && 'windows-latest' || 'windows' }}
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
@@ -17,13 +18,25 @@ jobs:
         if: ${{ github.server_url == 'https://github.com' }}
         with:
           python-version: "3.11"
-      # No setup-python on Forgejo: the Python 3.11 installed on the runner is used
-      - run: python -m pip install -r requirements.txt pyinstaller pytest
+      # No setup-python on Forgejo: the Python 3.11 installed on the runner is used, by path, because
+      # "python" there is another version and the "py" launcher may pick a broken install.
+      # The virtual environment keeps the pinned versions out of the runner's own Python.
+      - name: Virtual environment
+        shell: powershell
+        run: |
+          $python = 'python'
+          if ($env:GITHUB_SERVER_URL -ne 'https://github.com') { $python = "$env:LOCALAPPDATA\Python\pythoncore-3.11-64\python.exe" }
+          & $python -m venv .venv
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - run: .venv/Scripts/python --version
+      - run: .venv/Scripts/python -m pip install -r requirements.txt pyinstaller pytest -c constraints.txt
       - name: Test
-        run: python -m pytest tests
+        run: .venv/Scripts/python -m pytest tests
         env:
           QT_QPA_PLATFORM: offscreen
-      - run: python -m PyInstaller --clean --noconfirm IntrinsicsCalibrator.spec
+      - run: .venv/Scripts/python -m PyInstaller --clean --noconfirm IntrinsicsCalibrator.spec
+      - name: Test the executable
+        run: .venv/Scripts/python -m pytest tests_exe -v
       - name: Create the release and upload the exe (Forgejo)
         if: ${{ !(github.server_url == 'https://github.com') }}
         shell: powershell

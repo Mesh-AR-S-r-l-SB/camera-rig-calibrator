@@ -18,7 +18,7 @@ Requires Python 3.11.
 
 ```
 py -3.11 -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\pip install -r requirements.txt -c constraints.txt
 .venv\Scripts\python main.py
 ```
 
@@ -36,11 +36,19 @@ Cameras and calibrations are stored in `%LOCALAPPDATA%\Mesh AR\cameras.yaml`, in
 ## Development
 
 ```
-.venv\Scripts\pip install pytest
+.venv\Scripts\pip install pytest -c constraints.txt
 .venv\Scripts\python -m pytest tests
 ```
 
 What each test checks, and its result: [tests/README.md](tests/README.md).
+
+The executable has its own tests, to run after building it:
+
+```
+.venv\Scripts\python -m pytest tests_exe
+```
+
+They run `dist\IntrinsicsCalibrator.exe` (or the file in `IC_EXE`) through the whole flow, from a video of the target to the saved calibration, using the hidden option `--self-test report.json` and a temporary configuration folder.
 
 | File in `calibrator/` | Content |
 |---|---|
@@ -54,6 +62,7 @@ What each test checks, and its result: [tests/README.md](tests/README.md).
 | `intrinsics_view.py` | intrinsics panel |
 | `theme.py` | colours and logo |
 | `i18n.py` | interface translations |
+| `selftest.py` | end-to-end check behind `--self-test` |
 
 Interface strings are written in English and wrapped in `tr()`; add the Italian text to `i18n.py`. A test fails if one is missing.
 
@@ -62,15 +71,15 @@ Interface strings are written in English and wrapped in `tr()`; add the Italian 
 Single-file executable (Windows):
 
 ```
-.venv\Scripts\pip install pyinstaller
+.venv\Scripts\pip install pyinstaller -c constraints.txt
 .venv\Scripts\python -m PyInstaller --clean --noconfirm IntrinsicsCalibrator.spec
 ```
 
 The result is `dist\IntrinsicsCalibrator.exe`, plus `dist\licenses.zip`.
 
-The workflows in `.github/workflows/` are read by both Forgejo and GitHub:
-- `ci.yaml`: job `test` (pytest) and, if it passes, a Windows build with smoke test and artifact. On Forgejo, pushes to `main` also regenerate and commit `tests/README.md`.
-- `release.yaml`: on `v*` tags it tests, builds and publishes the release; only the latest release is kept. On Forgejo it uses the `PACKAGE_TOKEN` secret (write:repository), falling back to the job token.
+The workflows in `.github/workflows/` work both on GitHub and on a self-hosted server:
+- `ci.yaml`: job `test` (pytest) on pushes and pull requests; it does not build the executable. On the self-hosted server, pushes to `main` also regenerate and commit `tests/README.md`.
+- `release.yaml`: on `v*` tags it tests, builds, tests the executable and publishes the release; only the latest release is kept. On the self-hosted server it uses the `PACKAGE_TOKEN` secret (write:repository), falling back to the job token.
 
 ## Licence
 
