@@ -1,5 +1,39 @@
 # -*- mode: python ; coding: utf-8 -*-
 # Build: pyinstaller IntrinsicsCalibrator.spec
+import os
+import re
+import shutil
+import sys
+from importlib import metadata
+
+# Testi delle licenze: finiscono nell'exe (Informazioni > Licenze) e in dist/licenses.zip
+LICENSES = os.path.join(workpath, "licenses")
+shutil.rmtree(LICENSES, ignore_errors=True)
+shutil.copytree("licenses", LICENSES)
+for name in ("LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.md"):
+    shutil.copy(name, LICENSES)
+
+
+def dist_file(dist, filename):
+    found = [f for f in metadata.files(dist)
+             if f.name == filename and ".dist-info" in f.parts[0]]
+    return min(found, key=lambda f: len(f.parts)).locate()
+
+
+for dist, filename, target in (
+        ("opencv-python", "LICENSE.txt", "opencv-LICENSE.txt"),
+        ("opencv-python", "LICENSE-3RD-PARTY.txt", "opencv-LICENSE-3RD-PARTY.txt"),
+        ("numpy", "LICENSE.txt", "numpy-LICENSE.txt"),
+        ("PyYAML", "LICENSE", "pyyaml-LICENSE.txt")):
+    shutil.copy(dist_file(dist, filename), os.path.join(LICENSES, target))
+shutil.copy(os.path.join(sys.base_prefix, "LICENSE.txt"),
+            os.path.join(LICENSES, "python-LICENSE.txt"))
+with open(os.path.join(LICENSES, "VERSIONS.txt"), "w", encoding="utf-8") as f:
+    f.write(f"Python {sys.version.split()[0]}\n")
+    for dist in ("PySide6", "shiboken6", "opencv-python", "numpy", "PyYAML", "pyinstaller"):
+        f.write(f"{dist} {metadata.version(dist)}\n")
+shutil.make_archive(os.path.join(DISTPATH, "licenses"), "zip", LICENSES)
+
 EXCLUDES = [
     "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",
     "PySide6.QtPdf", "PySide6.QtPdfWidgets", "PySide6.QtQml", "PySide6.QtQuick",
@@ -13,15 +47,18 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=[("assets/logo.png", "assets"), ("assets/icon.ico", "assets"),
-           ("assets/mesh-ar.svg", "assets")],
+           ("assets/mesh-ar.svg", "assets"), (LICENSES, "licenses")],
     hiddenimports=[],
     hookspath=[],
     runtime_hooks=[],
     excludes=EXCLUDES,
     noarchive=False,
 )
-# Qt Virtual Keyboard e' GPL-3.0 e l'app non la usa: gli hook di PySide6 non devono includerla
-a.binaries = [b for b in a.binaries if "virtualkeyboard" not in b[0].lower()]
+# Gli hook di PySide6 aggiungono DLL che l'app non usa, anche se i moduli sono esclusi.
+# Qt Virtual Keyboard in particolare è GPL-3.0: non deve entrare nell'exe.
+UNUSED_QT = re.compile(r"(Qt6(Network|Pdf|Qml|Quick|VirtualKeyboard)\w*|qtvirtualkeyboardplugin"
+                       r"|qpdf|qtuiotouchplugin)\.dll$|[\\/](networkinformation|tls)[\\/]", re.I)
+a.binaries = [b for b in a.binaries if not UNUSED_QT.search(b[0])]
 
 pyz = PYZ(a.pure)
 

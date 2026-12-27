@@ -59,7 +59,9 @@ jobs:
             -Headers @{ Authorization = "token $env:TOKEN" } `
             -ContentType 'application/json' -Body $body
 
-          foreach ($f in @($name, "$name.sha256")) {
+          $licenses = "IntrinsicsCalibrator-$tag-licenses.zip"
+          Copy-Item licenses.zip $licenses
+          foreach ($f in @($name, "$name.sha256", $licenses)) {
             curl.exe -fsS -X POST "$env:API/releases/$($rel.id)/assets?name=$f" `
               -H "Authorization: token $env:TOKEN" -F "attachment=@$f"
             if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -107,7 +109,9 @@ jobs:
           Copy-Item IntrinsicsCalibrator.exe $name
           $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
           [IO.File]::WriteAllText("$PWD\$name.sha256", "$hash  $name`n")
-          gh release create $tag $name "$name.sha256" --title $tag --notes "Build automatica di $tag"
+          $licenses = "IntrinsicsCalibrator-$tag-licenses.zip"
+          Copy-Item licenses.zip $licenses
+          gh release create $tag $name "$name.sha256" $licenses --title $tag --notes "Build automatica di $tag"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           # Tiene solo l'ultima release (le tag restano)
           $old = gh release list --limit 100 --json tagName,createdAt | ConvertFrom-Json |

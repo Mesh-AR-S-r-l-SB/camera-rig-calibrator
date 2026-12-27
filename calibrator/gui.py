@@ -125,6 +125,12 @@ def resource_path(name: str) -> str:
     return os.path.join(base, "assets", name)
 
 
+def licenses_path() -> str:
+    """Nell'exe la cartella con tutte le licenze; dai sorgenti, la radice del progetto."""
+    base = getattr(sys, "_MEIPASS", None)
+    return os.path.join(base, "licenses") if base else os.path.dirname(os.path.dirname(__file__))
+
+
 def app_icon() -> QtGui.QIcon:
     return QtGui.QIcon(resource_path("icon.ico"))
 
@@ -205,10 +211,15 @@ class MainWindow(QtWidgets.QMainWindow):
         link.setOpenExternalLinks(True)
         add(link, 10)
         add(label(f"© 2026 {ORG_LEGAL}", small), 18)
+        add(label("Distribuito con licenza Apache 2.0", small), 4)
+        add(label("Usa Qt e PySide6, OpenCV e FFmpeg", small), 4)
 
         buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok)
         buttons.setCenterButtons(True)
         buttons.accepted.connect(dialog.accept)
+        licenses = buttons.addButton("Licenze", QtWidgets.QDialogButtonBox.ActionRole)
+        licenses.clicked.connect(lambda: QtGui.QDesktopServices.openUrl(
+            QtCore.QUrl.fromLocalFile(licenses_path())))
         column.addSpacing(16)
         column.addWidget(buttons)
         dialog.exec()

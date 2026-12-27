@@ -76,4 +76,6 @@ Workflow Forgejo in `.github/workflows/` (letti sia da Forgejo sia da GitHub):
 
 ## Licenza
 
-Apache 2.0, vedi [LICENSE](LICENSE) e [NOTICE](NOTICE).
+Apache 2.0, vedi [LICENSE](LICENSE) e [NOTICE](NOTICE). Chi ridistribuisce il progetto o un derivato deve riportare il contenuto di `NOTICE`.
+
+Le librerie incluse nell'eseguibile mantengono le proprie licenze: vedi [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
