@@ -67,7 +67,7 @@ def page(folder: Path, intro: str) -> list[str]:
 def build() -> dict[str, list[str]]:
     """{page name: lines}."""
     packages = sorted(p.parent for p in PACKAGE.glob("*/__init__.py"))
-    home = ["# Intrinsics Calibrator: code documentation", "",
+    home = ["# Camera Rig Calibrator: code documentation", "",
             "| Module | Content |", "|---|---|"]
     pages = {}
     for folder, name in [(PACKAGE, "Application"), *((p, p.name.title()) for p in packages)]:

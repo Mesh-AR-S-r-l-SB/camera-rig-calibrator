@@ -13,7 +13,7 @@ from .intrinsics_page import IntrinsicsPage
 from .extrinsics_page import ExtrinsicsPage
 from .rig_page import RigPage
 
-TITLE = "Intrinsics Calibrator - Mesh AR"
+TITLE = "Camera Rig Calibrator - Mesh AR"
 
 
 class MainWindow(QtWidgets.QMainWindow):

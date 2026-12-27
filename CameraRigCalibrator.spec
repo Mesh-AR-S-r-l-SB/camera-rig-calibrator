@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-# Build: pyinstaller IntrinsicsCalibrator.spec
+# Build: pyinstaller CameraRigCalibrator.spec
 import os
 import re
 import shutil
@@ -68,7 +68,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="IntrinsicsCalibrator",
+    name="CameraRigCalibrator",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

@@ -34,7 +34,7 @@ jobs:
         run: .venv/Scripts/python -m pytest tests
         env:
           QT_QPA_PLATFORM: offscreen
-      - run: .venv/Scripts/python -m PyInstaller --clean --noconfirm IntrinsicsCalibrator.spec
+      - run: .venv/Scripts/python -m PyInstaller --clean --noconfirm CameraRigCalibrator.spec
       - name: Test the executable
         run: .venv/Scripts/python -m pytest tests_exe -v
       - name: Create the release and upload the exe (Forgejo)
@@ -56,8 +56,8 @@ jobs:
           Write-Host "tag='$tag' ref='$env:REF' sha='$env:SHA'"
           if (-not $tag -or $tag -eq $env:REF) { Write-Host 'Cannot determine the tag'; exit 1 }
           Set-Location dist
-          $name = "IntrinsicsCalibrator-$tag-windows-x64.exe"
-          Copy-Item IntrinsicsCalibrator.exe $name
+          $name = "CameraRigCalibrator-$tag-windows-x64.exe"
+          Copy-Item CameraRigCalibrator.exe $name
           $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
           [IO.File]::WriteAllText("$PWD\$name.sha256", "$hash  $name`n")
 
@@ -72,7 +72,7 @@ jobs:
             -Headers @{ Authorization = "token $env:TOKEN" } `
             -ContentType 'application/json' -Body $body
 
-          $licenses = "IntrinsicsCalibrator-$tag-licenses.zip"
+          $licenses = "CameraRigCalibrator-$tag-licenses.zip"
           Copy-Item licenses.zip $licenses
           foreach ($f in @($name, "$name.sha256", $licenses)) {
             curl.exe -fsS -X POST "$env:API/releases/$($rel.id)/assets?name=$f" `
@@ -118,11 +118,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $tag = $env:TAG
           Set-Location dist
-          $name = "IntrinsicsCalibrator-$tag-windows-x64.exe"
-          Copy-Item IntrinsicsCalibrator.exe $name
+          $name = "CameraRigCalibrator-$tag-windows-x64.exe"
+          Copy-Item CameraRigCalibrator.exe $name
           $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
           [IO.File]::WriteAllText("$PWD\$name.sha256", "$hash  $name`n")
-          $licenses = "IntrinsicsCalibrator-$tag-licenses.zip"
+          $licenses = "CameraRigCalibrator-$tag-licenses.zip"
           Copy-Item licenses.zip $licenses
           gh release create $tag $name "$name.sha256" $licenses --title $tag --notes "Automated build of $tag"
           if ($LASTEXITCODE -ne 0) { exit 1 }

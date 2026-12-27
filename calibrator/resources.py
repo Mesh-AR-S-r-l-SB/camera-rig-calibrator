@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PySide6 import QtGui
 
-APP_NAME = "Intrinsics Calibrator"
+APP_NAME = "Camera Rig Calibrator"
 ORG_NAME = "Mesh AR"
 ORG_LEGAL = "Mesh AR S.r.l. SB"
 ORG_SITE = "https://mesh-ar.dev"

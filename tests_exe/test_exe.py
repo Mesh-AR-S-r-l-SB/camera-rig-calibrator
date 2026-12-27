@@ -2,7 +2,7 @@
 
     python -m pytest tests_exe
 
-It tests dist/IntrinsicsCalibrator.exe, or the file named in the IC_EXE variable.
+It tests dist/CameraRigCalibrator.exe, or the file named in the IC_EXE variable.
 The window appears on screen for a few seconds.
 """
 import os
@@ -18,7 +18,7 @@ import pytest
 from tests import appflow
 
 ROOT = Path(__file__).parent.parent
-EXE = Path(os.environ.get("IC_EXE") or ROOT / "dist" / "IntrinsicsCalibrator.exe").resolve()
+EXE = Path(os.environ.get("IC_EXE") or ROOT / "dist" / "CameraRigCalibrator.exe").resolve()
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="the executable is for Windows")
 

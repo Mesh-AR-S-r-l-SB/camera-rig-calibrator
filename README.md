@@ -1,17 +1,24 @@
-# Intrinsics Calibrator
+# Camera Rig Calibrator
 
-[![ci](https://github.com/Mesh-AR-S-r-l-SB/intrinsic-calibrator/actions/workflows/ci.yaml/badge.svg)](https://github.com/Mesh-AR-S-r-l-SB/intrinsic-calibrator/actions/workflows/ci.yaml)
-[![release](https://img.shields.io/github/v/release/Mesh-AR-S-r-l-SB/intrinsic-calibrator)](https://github.com/Mesh-AR-S-r-l-SB/intrinsic-calibrator/releases)
-[![license](https://img.shields.io/github/license/Mesh-AR-S-r-l-SB/intrinsic-calibrator)](LICENSE)
+[![ci](https://github.com/Mesh-AR-S-r-l-SB/camera-rig-calibrator/actions/workflows/ci.yaml/badge.svg)](https://github.com/Mesh-AR-S-r-l-SB/camera-rig-calibrator/actions/workflows/ci.yaml)
+[![release](https://img.shields.io/github/v/release/Mesh-AR-S-r-l-SB/camera-rig-calibrator)](https://github.com/Mesh-AR-S-r-l-SB/camera-rig-calibrator/releases)
+[![license](https://img.shields.io/github/license/Mesh-AR-S-r-l-SB/camera-rig-calibrator)](LICENSE)
 ![python](https://img.shields.io/badge/python-3.11-blue)
 
-Graphical tool (PySide6 + OpenCV) for camera intrinsic calibration, modelled on ROS `camera_calibration`, and for
-the extrinsic calibration of a rig of cameras.
-The interface is available in English and Italian.
+**Guided** calibration of cameras and multi-camera rigs: the application tells you what to do next and takes the
+pictures by itself.
+
+- Live messages: target not detected, hold still, move or tilt it.
+- Automatic capture when the target is still and its pose is new; no key to press for each picture.
+- Progress at a glance: coverage bars and green areas for each camera, views collected for each camera of the rig.
+- The result is updated while you work, and the rig is shown in 3D.
+
+A graphical tool (PySide6 + OpenCV) for intrinsic calibration, modelled on ROS `camera_calibration`, and for the
+extrinsic calibration of a rig of cameras. The interface is available in English and Italian.
 
 ## Download
 
-The Windows executable is attached to the [latest release](https://github.com/Mesh-AR-S-r-l-SB/intrinsic-calibrator/releases), with its SHA-256 and an archive of the licences. It is a single file and needs no installation.
+The Windows executable is attached to the [latest release](https://github.com/Mesh-AR-S-r-l-SB/camera-rig-calibrator/releases), with its SHA-256 and an archive of the licences. It is a single file and needs no installation.
 
 ## Running from source
 
@@ -50,7 +57,7 @@ The executable has its own tests, to run after building it:
 .venv\Scripts\python -m pytest tests_exe
 ```
 
-They run `dist\IntrinsicsCalibrator.exe` (or the file in `IC_EXE`) through the whole flow, from a video of the target to the saved calibration, using the hidden option `--self-test report.json` and a temporary configuration folder.
+They run `dist\CameraRigCalibrator.exe` (or the file in `IC_EXE`) through the whole flow, from a video of the target to the saved calibration, using the hidden option `--self-test report.json` and a temporary configuration folder.
 
 | In `calibrator/` | Content |
 |---|---|
@@ -78,10 +85,10 @@ Single-file executable (Windows):
 
 ```
 .venv\Scripts\pip install -e ".[build]" -c constraints.txt
-.venv\Scripts\python -m PyInstaller --clean --noconfirm IntrinsicsCalibrator.spec
+.venv\Scripts\python -m PyInstaller --clean --noconfirm CameraRigCalibrator.spec
 ```
 
-The result is `dist\IntrinsicsCalibrator.exe`, plus `dist\licenses.zip`.
+The result is `dist\CameraRigCalibrator.exe`, plus `dist\licenses.zip`.
 
 The workflows in `.github/workflows/` work both on GitHub and on a self-hosted server:
 - `ci.yaml`: job `test` (pytest) on pushes and pull requests; it does not build the executable. On the self-hosted server, pushes to `main` also regenerate and commit `tests/README.md`. On pushes to `main`, once the tests pass, job `wiki` rewrites the code documentation in the wiki from the docstrings, with `.github/wiki.py`, and, on the self-hosted server, job `diagrams` renders the class diagrams and commits the SVGs that differ; the wiki must have a first page, created once from the web interface.

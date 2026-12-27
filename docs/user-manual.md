@@ -1,6 +1,6 @@
-# Intrinsics Calibrator — user manual
+# Camera Rig Calibrator — user manual
 
-Intrinsics Calibrator measures the intrinsic parameters of your cameras (focal length, principal point and lens distortion) from live images of a printed target. It also measures their extrinsic parameters: where the cameras of a rig are with respect to each other. The result is saved in the ROS `camera_info` format.
+Camera Rig Calibrator guides you through the calibration of your cameras: it says what to do next and takes the pictures by itself. It measures the intrinsic parameters of your cameras (focal length, principal point and lens distortion) from live images of a printed target. It also measures their extrinsic parameters: where the cameras of a rig are with respect to each other. The result is saved in the ROS `camera_info` format.
 
 - [Install and start](#install-and-start)
 - [Prepare the target](#prepare-the-target)
@@ -14,12 +14,12 @@ Intrinsics Calibrator measures the intrinsic parameters of your cameras (focal l
 
 ## Install and start
 
-On Windows, download `IntrinsicsCalibrator-<version>-windows-x64.exe` from the latest release and run it. It is a single file and needs no installation. The executable is not code-signed, so Windows SmartScreen may warn you: choose *More info*, then *Run anyway*.
+On Windows, download `CameraRigCalibrator-<version>-windows-x64.exe` from the latest release and run it. It is a single file and needs no installation. The executable is not code-signed, so Windows SmartScreen may warn you: choose *More info*, then *Run anyway*.
 
 To check the download, compare the output of this command with the `.sha256` file attached to the release:
 
 ```powershell
-Get-FileHash .\IntrinsicsCalibrator-<version>-windows-x64.exe -Algorithm SHA256
+Get-FileHash .\CameraRigCalibrator-<version>-windows-x64.exe -Algorithm SHA256
 ```
 
 To run from source instead, see the [README](../README.md#running-from-source).

@@ -1,6 +1,6 @@
 # Third-party components
 
-The IntrinsicsCalibrator executable includes the following components, each under its own licence.
+The CameraRigCalibrator executable includes the following components, each under its own licence.
 The project's Apache 2.0 licence (LICENSE file) does not apply to these components.
 
 | Component | Licence | Text | Source |
@@ -35,4 +35,4 @@ Exact versions are listed in VERSIONS.txt, generated during the build.
 
 Qt, PySide6 and FFmpeg are dynamic libraries. To use modified versions, download the project
 sources, install the libraries you want in the Python environment and rebuild the executable with
-`pyinstaller IntrinsicsCalibrator.spec` (see the README).
+`pyinstaller CameraRigCalibrator.spec` (see the README).

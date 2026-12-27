@@ -23,7 +23,7 @@ class Application(QtWidgets.QApplication):
         if sys.platform == "win32":  # correct icon in the taskbar
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-                "MeshAR.IntrinsicsCalibrator")
+                "MeshAR.CameraRigCalibrator")
         super().__init__(sys.argv)
         theme.apply(self)
         self.setApplicationName(APP_NAME)
