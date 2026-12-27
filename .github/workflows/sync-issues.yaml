@@ -1,0 +1,39 @@
+name: sync-issues
+
+# Copies GitHub issues into Forgejo (one way). Does nothing on GitHub.
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: sync-issues
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: ${{ github.server_url != 'https://github.com' }}
+    runs-on: any
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    container:
+      image: python:3.11
+    steps:
+      # Before checkout: JS actions (checkout) need node, which python:3.11 lacks
+      - name: Node
+        run: |
+          SUDO=""; [ "$(id -u)" != "0" ] && SUDO="sudo"
+          $SUDO apt-get update -qq
+          $SUDO apt-get install -y -qq nodejs
+      - uses: actions/checkout@v4
+      - run: python .github/sync_issues.py
+        env:
+          SOURCE_REPO: Mesh-AR-S-r-l-SB/intrinsic-calibrator
+          # Needed only if the GitHub repository is private
+          SOURCE_TOKEN: ${{ secrets.SOURCE_ISSUES_TOKEN }}
+          TARGET_API: ${{ github.server_url }}/api/v1
+          TARGET_REPO: ${{ github.repository }}
+          # Secret "ISSUES_TOKEN" (write:issue) only if the job token is refused
+          TARGET_TOKEN: ${{ secrets.ISSUES_TOKEN || github.token }}
