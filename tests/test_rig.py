@@ -1,3 +1,7 @@
+"""Rig: camera file, calibration status and settings.
+
+Works on temporary files, without touching the configuration in `%LOCALAPPDATA%`.
+"""
 import numpy as np
 import pytest
 
@@ -5,6 +9,7 @@ from calibrator import core, rig, settings
 
 
 def test_put_and_remove_camera(tmp_path):
+    """Cameras are added to, overwritten in and removed from the file, even if the folder does not exist yet."""
     path = tmp_path / "Mesh AR" / "cameras.yaml"
     assert rig.load(path)["cameras"] == {}
     rig.put_camera(path, "sinistra", {"image_width": 1280})
@@ -19,6 +24,7 @@ def test_put_and_remove_camera(tmp_path):
 @pytest.mark.parametrize("text", [":\n-[", "- 1\n", "version: 2\ncameras: {}\n",
                                   "version: 1\ncameras: {a: 3}\n"])
 def test_invalid_file_is_not_overwritten(tmp_path, text):
+    """A camera file that is unreadable or of unknown format raises an error and is left untouched."""
     path = tmp_path / "cameras.yaml"
     path.write_text(text, encoding="utf-8")
     with pytest.raises(ValueError):
@@ -27,6 +33,7 @@ def test_invalid_file_is_not_overwritten(tmp_path, text):
 
 
 def test_rename_and_status(tmp_path):
+    """Renaming a camera keeps its position and cannot overwrite another one; the status shown follows the available calibration."""
     path = tmp_path / "cameras.yaml"
     rig.put_camera(path, "a", {"source": "0", "resolution": [640, 480]})
     rig.put_camera(path, "b", {})
@@ -35,18 +42,19 @@ def test_rename_and_status(tmp_path):
     with pytest.raises(ValueError):
         rig.put_camera(path, "b", {}, old="c")
     calibrated = {"camera_matrix": {}, "image_width": 640, "image_height": 480, "rms": 0.2}
-    assert rig.status({}) == "Da calibrare"
-    assert rig.status(calibrated) == "Intrinseci · 0.20 px"
+    assert rig.status({}) == "To calibrate"
+    assert rig.status(calibrated) == "Intrinsics · 0.20 px"
     posed = {**calibrated, "extrinsics": {"rms": 0.48}}
-    assert rig.status(posed) == "Calibrata · 0.48 px"
-    assert rig.status_detail(posed) == "Intrinseci 0.20 px · Estrinseci 0.48 px"
-    assert rig.status({**posed, "resolution": [1280, 720]}) == "Da ricalibrare"
+    assert rig.status(posed) == "Calibrated · 0.48 px"
+    assert rig.status_detail(posed) == "Intrinsics 0.20 px · Extrinsics 0.48 px"
+    assert rig.status({**posed, "resolution": [1280, 720]}) == "Needs recalibration"
 
 
 @pytest.mark.parametrize("changes, kept", [
     ({}, True), ({"source": "1"}, False), ({"resolution": [1280, 720]}, False),
     ({"calibrated_at": "2026-12-27"}, False)])
 def test_extrinsics_dropped_when_setup_changes(tmp_path, changes, kept):
+    """Extrinsics are kept while the camera is unchanged and dropped if source, resolution or calibration date change."""
     path = tmp_path / "cameras.yaml"
     entry = {"source": "0", "resolution": [640, 480], "extrinsics": {"rms": 0.4}}
     rig.put_camera(path, "a", entry)
@@ -55,6 +63,7 @@ def test_extrinsics_dropped_when_setup_changes(tmp_path, changes, kept):
 
 
 def test_settings_and_stored_calibration(tmp_path):
+    """Settings are read back as saved (a corrupt file counts as empty) and a saved calibration reloads identical."""
     path = tmp_path / "calibrator.yaml"
     assert settings.load(path) == {}
     settings.save(path, {"cols": 7})

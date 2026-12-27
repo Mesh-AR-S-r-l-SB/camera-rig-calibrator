@@ -1,4 +1,4 @@
-"""Riquadro con i valori di calibrazione correnti."""
+"""Panel with the current calibration values."""
 from __future__ import annotations
 
 import math
@@ -6,6 +6,7 @@ import math
 from PySide6 import QtCore, QtWidgets
 
 from . import core
+from .i18n import tr
 
 COEFFS = {
     "plumb_bob": ("k1", "k2", "p1", "p2", "k3"),
@@ -19,7 +20,7 @@ def rms_color(rms: float) -> str:
 
 
 def _value(caption: str) -> tuple[QtWidgets.QVBoxLayout, QtWidgets.QLabel]:
-    """Didascalia piccola con sotto il valore."""
+    """Small caption with the value below."""
     title = QtWidgets.QLabel(caption)
     title.setStyleSheet("color:gray;font-size:11px;")
     value = QtWidgets.QLabel("—")
@@ -34,17 +35,17 @@ def _value(caption: str) -> tuple[QtWidgets.QVBoxLayout, QtWidgets.QLabel]:
 
 class IntrinsicsView(QtWidgets.QGroupBox):
     def __init__(self):
-        super().__init__("Intrinseci")
+        super().__init__(tr("Intrinsics"))
         layout = QtWidgets.QVBoxLayout(self)
         self.state = QtWidgets.QLabel(wordWrap=True)
         layout.addWidget(self.state)
 
         summary = QtWidgets.QHBoxLayout()
-        box, self.rms = _value("RMS riproiezione")
+        box, self.rms = _value(tr("RMS reprojection"))
         summary.addLayout(box, 1)
-        box, self.linear = _value("Errore di linearità")
+        box, self.linear = _value(tr("Linearity error"))
         summary.addLayout(box, 1)
-        box, self.views = _value("Viste usate")
+        box, self.views = _value(tr("Views used"))
         summary.addLayout(box, 1)
         layout.addLayout(summary)
 
@@ -63,7 +64,7 @@ class IntrinsicsView(QtWidgets.QGroupBox):
         self.clear()
 
     def clear(self):
-        self.set_state("In attesa di campioni")
+        self.set_state(tr("Waiting for samples"))
         for label in (self.rms, self.linear, self.views, *self.matrix):
             label.setText("—")
         self.rms.setStyleSheet("font-size:22px;font-weight:bold;")

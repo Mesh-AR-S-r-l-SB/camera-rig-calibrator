@@ -1,4 +1,4 @@
-"""Target di calibrazione: descrizione, rilevamento e generazione stampabile."""
+"""Calibration target: description, detection and printable generation."""
 from __future__ import annotations
 
 import base64
@@ -7,10 +7,12 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from .i18n import tr
+
 PATTERNS = {
-    "chessboard": "Scacchiera",
-    "circles": "Cerchi (griglia simmetrica)",
-    "acircles": "Cerchi asimmetrici",
+    "chessboard": "Chessboard",
+    "circles": "Circles (symmetric grid)",
+    "acircles": "Asymmetric circles",
     "charuco": "ChArUco",
 }
 ARUCO_DICTS = ["DICT_4X4_50", "DICT_4X4_250", "DICT_5X5_100", "DICT_5X5_250",
@@ -19,9 +21,9 @@ ARUCO_DICTS = ["DICT_4X4_50", "DICT_4X4_250", "DICT_5X5_100", "DICT_5X5_250",
 
 @dataclass(frozen=True)
 class Board:
-    """cols/rows: angoli interni (scacchiera) o cerchi; quadrati per ChArUco.
+    """cols/rows: inner corners (chessboard) or circles; squares for ChArUco.
 
-    square: lato del quadrato / interasse dei cerchi in metri.
+    square: square side / circle spacing in metres.
     """
     pattern: str = "chessboard"
     cols: int = 9
@@ -32,16 +34,16 @@ class Board:
 
     def __post_init__(self):
         if self.pattern not in PATTERNS:
-            raise ValueError(f"Pattern sconosciuto: {self.pattern}")
+            raise ValueError(tr("Unknown pattern: {pattern}").format(pattern=self.pattern))
         if self.cols < 3 or self.rows < 3:
-            raise ValueError("Servono almeno 3 colonne e 3 righe")
+            raise ValueError(tr("At least 3 columns and 3 rows are needed"))
         if self.square <= 0:
-            raise ValueError("Il lato del quadrato deve essere positivo")
+            raise ValueError(tr("The square side must be positive"))
         if self.pattern == "charuco" and not 0 < self.marker < self.square:
-            raise ValueError("Il marker deve essere più piccolo del quadrato")
+            raise ValueError(tr("The marker must be smaller than the square"))
 
     def object_points(self) -> np.ndarray:
-        """Punti 3D (N,3) del target nel suo sistema di riferimento (z=0)."""
+        """3D points (N,3) of the target in its own reference frame (z=0)."""
         if self.pattern == "charuco":
             return np.asarray(self.cv_charuco().getChessboardCorners(), np.float32)
         pts = np.zeros((self.rows * self.cols, 3), np.float32)
@@ -56,15 +58,16 @@ class Board:
     def cv_charuco(self):
         dictionary = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, self.dictionary))
         if (self.cols * self.rows) // 2 > len(dictionary.bytesList):
-            raise ValueError(f"{self.dictionary} non ha abbastanza marker per questa board")
+            raise ValueError(tr("{dictionary} does not have enough markers for this board").format(
+                dictionary=self.dictionary))
         return cv2.aruco.CharucoBoard((self.cols, self.rows), self.square,
                                       self.marker, dictionary)
 
 
 @dataclass
 class Detection:
-    corners: np.ndarray  # (N,1,2) float32, pixel
-    ids: np.ndarray      # (N,) indici in Board.object_points()
+    corners: np.ndarray  # (N,1,2) float32, pixels
+    ids: np.ndarray      # (N,) indices into Board.object_points()
 
 
 class Detector:
@@ -87,18 +90,18 @@ class Detector:
 
     def _chessboard(self, gray):
         size = (self.board.cols, self.board.rows)
-        # Ricerca su immagine ridotta per restare fluidi, rifinitura a piena risoluzione.
+        # Search on a downscaled image to stay responsive, refine at full resolution.
         scale = max(1.0, np.sqrt(gray.size / (640 * 480)))
         small = gray if scale == 1.0 else cv2.resize(
             gray, None, fx=1 / scale, fy=1 / scale, interpolation=cv2.INTER_AREA)
-        # Senza CALIB_CB_FAST_CHECK: scarta scacchiere buone con poca luce o dominanti di colore.
+        # No CALIB_CB_FAST_CHECK: it rejects good chessboards in low light or with colour casts.
         flags = cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE
         found, corners = cv2.findChessboardCorners(small, size, flags=flags)
         if not found:
             return None
         corners = (corners + 0.5) * np.float32([gray.shape[1] / small.shape[1],
                                                  gray.shape[0] / small.shape[0]]) - 0.5
-        # La finestra di rifinitura non deve includere l'angolo adiacente.
+        # The refinement window must not include the neighbouring corner.
         grid = corners.reshape(self.board.rows, self.board.cols, 2)
         spacing = min(np.linalg.norm(np.diff(grid, axis=0), axis=2).min(),
                       np.linalg.norm(np.diff(grid, axis=1), axis=2).min())
@@ -124,7 +127,7 @@ class Detector:
         if ids is None or len(ids) < self.MIN_CHARUCO:
             return None
         ids = ids.ravel()
-        # Punti (quasi) allineati rendono degenere la stima della posa.
+        # (Nearly) collinear points make pose estimation degenerate.
         xy = self.board.object_points()[ids, :2]
         if np.linalg.matrix_rank(xy - xy.mean(axis=0), tol=self.board.square / 2) < 2:
             return None
@@ -132,7 +135,7 @@ class Detector:
 
 
 def board_svg(board: Board) -> str:
-    """SVG in millimetri reali: stampare al 100% (nessun 'adatta alla pagina')."""
+    """SVG in true millimetres: print at 100% (no 'fit to page')."""
     s = board.square * 1000.0
     margin = s
     body: list[str] = []

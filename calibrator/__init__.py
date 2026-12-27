@@ -1,1 +1,1 @@
-"""Calibrazione degli intrinseci di una camera (stile ROS camera_calibration)."""
+"""Camera intrinsic calibration (in the style of ROS camera_calibration)."""

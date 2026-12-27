@@ -1,4 +1,7 @@
-"""Test su dati sintetici: proietta il target con una camera nota e la ritrova."""
+"""Calibration: target detection, samples, solving and saving.
+
+Synthetic data: the target is projected with a known camera, which calibration must recover.
+"""
 import cv2
 import numpy as np
 import pytest
@@ -44,6 +47,7 @@ def make_views(board, fisheye, n=30, seed=0):
     ("plumb_bob", False, D_PINHOLE), ("rational_polynomial", False, D_PINHOLE),
     ("equidistant", True, D_FISH)])
 def test_calibration_recovers_intrinsics(model, fisheye, dist):
+    """From simulated views of a known camera, calibration recovers focal length and optical centre (within 5 px) with RMS below 0.5 px. Repeated for the three distortion models."""
     board = Board("chessboard", 9, 6, 0.03)
     samples = make_views(board, fisheye)
     calib = core.calibrate(board, samples, SIZE, model)
@@ -55,12 +59,13 @@ def test_calibration_recovers_intrinsics(model, fisheye, dist):
 
 
 def test_sample_db_diversity_and_progress():
+    """Sample collection drops duplicate poses (when the filter is on), keeps progress between 0 and 1 and rejects images of a different resolution."""
     board = Board("chessboard", 9, 6, 0.03)
     samples = make_views(board, False, n=60)
     db = core.SampleDB()
     gray = np.zeros(SIZE[::-1], np.uint8)
     assert db.add(board, samples[0].detection, gray)
-    assert not db.add(board, samples[0].detection, gray)  # duplicato
+    assert not db.add(board, samples[0].detection, gray)  # duplicate
     assert db.add(board, samples[0].detection, gray, filter_similar=False)
     for s in samples:
         db.add(board, s.detection, gray)
@@ -71,6 +76,7 @@ def test_sample_db_diversity_and_progress():
 
 
 def test_outlier_rejected():
+    """A view with badly detected corners is spotted and excluded from calibration."""
     board = Board("chessboard", 9, 6, 0.03)
     samples = make_views(board, False, n=25)
     bad = samples[3].detection.corners
@@ -81,6 +87,7 @@ def test_outlier_rejected():
 
 
 def test_detect_rendered_chessboard():
+    """All 54 inner corners are found on a drawn chessboard."""
     board = Board("chessboard", 9, 6, 0.03)
     img = np.full((600, 800), 255, np.uint8)
     s = 50
@@ -93,6 +100,7 @@ def test_detect_rendered_chessboard():
 
 
 def test_detect_charuco():
+    """All 24 corners are found on a generated ChArUco target."""
     board = Board("charuco", 7, 5, 0.04, 0.03)
     img = board.cv_charuco().generateImage((700, 500), marginSize=20)
     det = Detector(board).detect(img)
@@ -100,6 +108,7 @@ def test_detect_charuco():
 
 
 def test_save_results(tmp_path):
+    """Saving writes `ost.yaml` (ROS format, with matrices of the right size), `opencv.yaml` and the sample images."""
     import yaml
     board = Board("chessboard", 9, 6, 0.03)
     samples = make_views(board, False, n=12)

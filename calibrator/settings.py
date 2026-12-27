@@ -1,4 +1,4 @@
-"""Parametri di target e calibrazione, ricordati tra un avvio e l'altro."""
+"""Target and calibration parameters, remembered between runs."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,7 +13,7 @@ def default_path() -> Path:
 
 
 def load(path: Path) -> dict:
-    """Un file assente o rovinato equivale a nessuna impostazione."""
+    """A missing or corrupt file means no settings."""
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, yaml.YAMLError):

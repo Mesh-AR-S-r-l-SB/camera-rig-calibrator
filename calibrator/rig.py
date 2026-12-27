@@ -1,9 +1,9 @@
-"""Archivio delle camere calibrate del rig (cameras.yaml).
+"""Store of the rig cameras and their calibration (cameras.yaml).
 
-Formato: `version` e `cameras`, un dizionario nome -> dati della camera:
-`source` e `resolution`, più, dopo la calibrazione, i campi camera_info di ROS,
-`rms` e `calibrated_at`. La calibrazione estrinseca aggiunge a ogni camera
-inclusa `extrinsics`, con il proprio `rms`.
+Format: `version` and `cameras`, a dictionary name -> camera data:
+`source` and `resolution`, plus, after calibration, the ROS camera_info fields,
+`rms` and `calibrated_at`. Extrinsic calibration adds `extrinsics`, with its own
+`rms`, to every camera it includes.
 """
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ import os
 from pathlib import Path
 
 import yaml
+
+from .i18n import tr
 
 VERSION = 1
 
@@ -21,33 +23,33 @@ def default_path() -> Path:
 
 
 def resolution(entry: dict) -> tuple[int, int]:
-    """Risoluzione richiesta alla camera, (0, 0) = automatica."""
+    """Resolution requested from the camera, (0, 0) = automatic."""
     width, height = entry.get("resolution") or (entry.get("image_width") or 0,
                                                 entry.get("image_height") or 0)
     return int(width), int(height)
 
 
 def status(entry: dict) -> str:
-    """Il primo passo mancante, o l'errore dell'ultimo completato."""
+    """The first missing step, or the error of the last completed one."""
     if "camera_matrix" not in entry:
-        return "Da calibrare"
+        return tr("To calibrate")
     if _resolution_changed(entry):
-        return "Da ricalibrare"
+        return tr("Needs recalibration")
     if "extrinsics" in entry:
-        label, rms = "Calibrata", entry["extrinsics"].get("rms")
+        label, rms = tr("Calibrated"), entry["extrinsics"].get("rms")
     else:
-        label, rms = "Intrinseci", entry.get("rms")
+        label, rms = tr("Intrinsics"), entry.get("rms")
     return label if rms is None else f"{label} · {rms:.2f} px"
 
 
 def status_detail(entry: dict) -> str:
-    """Spiegazione estesa dello stato, per il tooltip."""
+    """Longer explanation of the status, for the tooltip."""
     if "camera_matrix" not in entry:
         return ""
     if _resolution_changed(entry):
-        return "Risoluzione cambiata"
-    errors = [("Intrinseci", entry.get("rms")),
-              ("Estrinseci", entry.get("extrinsics", {}).get("rms"))]
+        return tr("Resolution changed")
+    errors = [(tr("Intrinsics"), entry.get("rms")),
+              (tr("Extrinsics"), entry.get("extrinsics", {}).get("rms"))]
     return " · ".join(f"{label} {rms:.2f} px" for label, rms in errors if rms is not None)
 
 
@@ -57,12 +59,12 @@ def _resolution_changed(entry: dict) -> bool:
 
 
 def _setup(entry: dict) -> tuple:
-    """Ciò da cui dipende la posa: se cambia, gli estrinseci non valgono più."""
+    """What the pose depends on: if it changes, the extrinsics are no longer valid."""
     return str(entry.get("source", "0")), resolution(entry), entry.get("calibrated_at")
 
 
 def load(path: Path) -> dict:
-    """Contenuto del file; un rig vuoto se non esiste, ValueError se non è leggibile."""
+    """File contents; an empty rig if it does not exist, ValueError if it cannot be parsed."""
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -70,13 +72,14 @@ def load(path: Path) -> dict:
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError as exc:
-        raise ValueError(f"{path} non è uno YAML valido:\n{exc}") from exc
+        raise ValueError(tr("{path} is not valid YAML:\n{error}").format(path=path, error=exc)) from exc
     if data is None:
         data = {"version": VERSION}
     cameras = data.get("cameras", {}) if isinstance(data, dict) else None
     if not isinstance(cameras, dict) or data.get("version") != VERSION \
             or not all(isinstance(c, dict) for c in cameras.values()):
-        raise ValueError(f"{path} non è un file di camere (versione {VERSION})")
+        raise ValueError(tr("{path} is not a camera file (version {version})").format(
+            path=path, version=VERSION))
     data["cameras"] = {str(k): c for k, c in cameras.items()}
     return data
 
@@ -86,12 +89,12 @@ def save(path: Path, data: dict):
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(yaml.safe_dump(data, sort_keys=False, default_flow_style=None,
                                   allow_unicode=True), encoding="utf-8")
-    os.replace(tmp, path)  # atomico: il file non resta mai a metà
+    os.replace(tmp, path)  # atomic: the file is never left half-written
 
 
-# Il file viene riletto a ogni modifica, per non perdere quelle fatte nel frattempo.
+# The file is re-read on every change, so that edits made meanwhile are not lost.
 def put_camera(path: Path, name: str, entry: dict, old: str | None = None):
-    """Aggiunge o aggiorna una camera; con `old` la rinomina, mantenendone la posizione."""
+    """Adds or updates a camera; with `old` renames it, keeping its position."""
     data = load(path)
     cameras = data["cameras"]
     previous = cameras.get(name if old is None else old)
@@ -99,7 +102,7 @@ def put_camera(path: Path, name: str, entry: dict, old: str | None = None):
         entry = {k: v for k, v in entry.items() if k != "extrinsics"}
     if old is not None and old != name:
         if name in cameras:
-            raise ValueError(f"La camera «{name}» esiste già")
+            raise ValueError(tr("Camera “{name}” already exists").format(name=name))
         data["cameras"] = {name if k == old else k: c for k, c in cameras.items()}
         if "camera_name" in entry:
             entry = {**entry, "camera_name": name}
