@@ -35,7 +35,8 @@ or one replaces the other.
 - [Computer vision](vision.svg)
 - [Files kept between runs and data models](storage.svg)
 
-To render them again, from this folder:
+The CI renders them on pushes to `main` (job `diagrams` of `.github/workflows/ci.yaml`, with the same d2 version
+as below: 0.9.0). To do it by hand, from this folder:
 
 ```
 for f in overview rig session intrinsics extrinsics vision storage; do d2 $f.d2 $f.svg; done

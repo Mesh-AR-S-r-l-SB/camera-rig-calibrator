@@ -31,7 +31,7 @@ py -3.11 -m venv .venv
 2. Set the *Target* type and its real dimensions (*SVG…* creates one to print).
 3. Move the target until the 4 bars **X, Y, Size, Skew** are full; samples are captured automatically.
 4. Check the result and press **SAVE**.
-5. With two or more calibrated cameras, *Calibrate* finds their poses: hold the target still where several cameras see it, until each has 10 views, then press **SAVE**.
+5. With two or more calibrated cameras, *Calibrate* finds their poses: *Set origin* with the target where the world starts, then hold it still where several cameras see it, until each has 10 views, and press **SAVE**. *3D view* shows where the cameras are.
 
 Cameras and calibrations are stored in `%LOCALAPPDATA%\Mesh AR\cameras.yaml`, in the ROS `camera_info` format.
 
@@ -55,7 +55,7 @@ They run `dist\IntrinsicsCalibrator.exe` (or the file in `IC_EXE`) through the w
 | In `calibrator/` | Content |
 |---|---|
 | `app.py` | start of the application and choice of the language |
-| `ui/` | main window, rig page, calibration pages and their widgets |
+| `ui/` | main window, rig page and its 3D view, calibration pages and their widgets |
 | `session.py` | what the two calibrations share: cameras, target, samples and jobs |
 | `intrinsics_session.py` | calibration of one camera, from the first frame to saving, without interface code |
 | `extrinsics_session.py` | extrinsic calibration of the rig, from the shared views to saving, without interface code |
@@ -84,7 +84,7 @@ Single-file executable (Windows):
 The result is `dist\IntrinsicsCalibrator.exe`, plus `dist\licenses.zip`.
 
 The workflows in `.github/workflows/` work both on GitHub and on a self-hosted server:
-- `ci.yaml`: job `test` (pytest) on pushes and pull requests; it does not build the executable. On the self-hosted server, pushes to `main` also regenerate and commit `tests/README.md`. On pushes to `main`, once the tests pass, job `wiki` rewrites the code documentation in the wiki from the docstrings, with `.github/wiki.py`; the wiki must have a first page, created once from the web interface.
+- `ci.yaml`: job `test` (pytest) on pushes and pull requests; it does not build the executable. On the self-hosted server, pushes to `main` also regenerate and commit `tests/README.md`. On pushes to `main`, once the tests pass, job `wiki` rewrites the code documentation in the wiki from the docstrings, with `.github/wiki.py`, and, on the self-hosted server, job `diagrams` renders the class diagrams and commits the SVGs that differ; the wiki must have a first page, created once from the web interface.
 - `release.yaml`: on `v*` tags it tests, builds, tests the executable and publishes the release; only the latest release is kept. On the self-hosted server it uses the `PACKAGE_TOKEN` secret (write:repository), falling back to the job token.
 
 ## Licence

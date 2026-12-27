@@ -3,8 +3,9 @@ name: ci
 on:
   push:
     branches: [main, master]
-    # Documentation only, or the test report committed by CI itself
-    paths-ignore: [README.md, "docs/**", tests/README.md]
+    # Documentation only, or what CI commits itself: the test report and the rendered diagrams.
+    # The sources of the diagrams are not ignored, so that they get rendered.
+    paths-ignore: [README.md, "docs/**/*.md", "docs/**/*.svg", tests/README.md]
   pull_request:
   workflow_dispatch:
 
@@ -51,6 +52,62 @@ jobs:
           if ! git push origin "HEAD:$GITHUB_REF"; then
             # If main has moved on, the run for the new commit takes care of it
             test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" != "$GITHUB_SHA"
+          fi
+
+  # Class diagrams rendered from their sources, only once the tests have passed. The commit starts no
+  # other run, because its SVGs are in paths-ignore. No "[skip ci]", as for the test report.
+  # Forgejo only, for the same reason too.
+  diagrams:
+    needs: test
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !(github.server_url == 'https://github.com') }}
+    runs-on: any
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    container:
+      image: python:3.11
+    env:
+      # Same version as on the development machine: another one would redraw every diagram
+      D2_VERSION: v0.9.0
+    steps:
+      # Before checkout: JS actions (checkout) need node, which python:3.11 lacks
+      - name: Node
+        run: |
+          SUDO=""; [ "$(id -u)" != "0" ] && SUDO="sudo"
+          $SUDO apt-get update -qq
+          $SUDO apt-get install -y -qq nodejs
+      # The head of the branch, not the pushed commit: the test job may have added the report
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Install d2
+        run: |
+          case "$(dpkg --print-architecture)" in
+            amd64) arch=amd64; sum=5669ddc46b99e942cc96078f4a4e36d5e62103348f4c05179ede27802fdd87a9 ;;
+            arm64) arch=arm64; sum=ac2c028697199479acb321db1e3d68caee9f2ba492ed73caa3cd13f3829bf913 ;;
+            *) echo "Unsupported architecture"; exit 1 ;;
+          esac
+          curl -fsSL -o /tmp/d2.tar.gz "https://github.com/terrastruct/d2/releases/download/$D2_VERSION/d2-$D2_VERSION-linux-$arch.tar.gz"
+          echo "$sum  /tmp/d2.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/d2.tar.gz -C /tmp
+      # All of them: one source feeds several diagrams (overview, styles, legend), and only the SVGs
+      # that actually change end up in the commit
+      - name: Render
+        working-directory: docs/classes
+        run: |
+          for f in *.d2; do
+            case "$f" in styles.d2|legend.d2) continue ;; esac
+            "/tmp/d2-$D2_VERSION/bin/d2" "$f" "${f%.d2}.svg"
+          done
+      - name: Commit the changed diagrams
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git add docs/classes/*.svg
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name="ci" -c user.email="ci@noreply.invalid" commit -m "docs: render the class diagrams"
+          if ! git push origin "HEAD:$GITHUB_REF"; then
+            # If the branch has moved on, the run for the new commit takes care of it
+            test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" != "$(git rev-parse HEAD~1)"
           fi
 
   # Code documentation in the wiki, only once the tests have passed. Runs on Forgejo and on GitHub,
