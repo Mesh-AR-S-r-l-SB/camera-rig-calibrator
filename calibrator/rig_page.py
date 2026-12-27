@@ -159,6 +159,7 @@ class RigPage(QtWidgets.QWidget):
             self.table.insertRow(row)
             for column, text in enumerate(cells):
                 self.table.setItem(row, column, QtWidgets.QTableWidgetItem(text))
+            self.table.item(row, 3).setToolTip(rig.status_detail(entry))
             if name == select:
                 self.table.selectRow(row)
         self._update_buttons()

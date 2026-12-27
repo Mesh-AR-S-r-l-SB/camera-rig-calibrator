@@ -36,8 +36,22 @@ def test_rename_and_status(tmp_path):
         rig.put_camera(path, "b", {}, old="c")
     calibrated = {"camera_matrix": {}, "image_width": 640, "image_height": 480, "rms": 0.2}
     assert rig.status({}) == "Da calibrare"
-    assert rig.status(calibrated) == "Calibrata · RMS 0.20 px"
-    assert rig.status({**calibrated, "resolution": [1280, 720]}).startswith("Da ricalibrare")
+    assert rig.status(calibrated) == "Intrinseci · 0.20 px"
+    posed = {**calibrated, "extrinsics": {"rms": 0.48}}
+    assert rig.status(posed) == "Calibrata · 0.48 px"
+    assert rig.status_detail(posed) == "Intrinseci 0.20 px · Estrinseci 0.48 px"
+    assert rig.status({**posed, "resolution": [1280, 720]}) == "Da ricalibrare"
+
+
+@pytest.mark.parametrize("changes, kept", [
+    ({}, True), ({"source": "1"}, False), ({"resolution": [1280, 720]}, False),
+    ({"calibrated_at": "2026-12-27"}, False)])
+def test_extrinsics_dropped_when_setup_changes(tmp_path, changes, kept):
+    path = tmp_path / "cameras.yaml"
+    entry = {"source": "0", "resolution": [640, 480], "extrinsics": {"rms": 0.4}}
+    rig.put_camera(path, "a", entry)
+    rig.put_camera(path, "b", {**entry, **changes}, old="a")
+    assert ("extrinsics" in rig.load(path)["cameras"]["b"]) is kept
 
 
 def test_settings_and_stored_calibration(tmp_path):

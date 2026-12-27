@@ -155,8 +155,12 @@ class MainWindow(QtWidgets.QMainWindow):
         logo = theme.company_logo(resource_path("mesh-ar.svg"), 22)
         logo.setContentsMargins(0, 2, 8, 4)
         self.statusBar().addPermanentWidget(logo)
-        self.resize(1250, 780)
+        self.resize(1250, 780)  # dimensione quando si esce dallo schermo intero
+        QtGui.QShortcut(QtGui.QKeySequence("F11"), self, self._toggle_fullscreen)
         self.rig_page.reload()
+
+    def _toggle_fullscreen(self):
+        self.setWindowState(self.windowState() ^ QtCore.Qt.WindowFullScreen)
 
     def _about(self):
         """Colonna centrata: l'app sopra, la società che la firma sotto."""
@@ -695,5 +699,5 @@ def main():
     app.setOrganizationName(ORG_NAME)
     app.setWindowIcon(app_icon())
     window = MainWindow()
-    window.show()
+    window.showMaximized()
     sys.exit(app.exec())

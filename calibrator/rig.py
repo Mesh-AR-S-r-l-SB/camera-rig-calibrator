@@ -2,7 +2,8 @@
 
 Formato: `version` e `cameras`, un dizionario nome -> dati della camera:
 `source` e `resolution`, più, dopo la calibrazione, i campi camera_info di ROS,
-`rms` e `calibrated_at`.
+`rms` e `calibrated_at`. La calibrazione estrinseca aggiunge a ogni camera
+inclusa `extrinsics`, con il proprio `rms`.
 """
 from __future__ import annotations
 
@@ -27,13 +28,37 @@ def resolution(entry: dict) -> tuple[int, int]:
 
 
 def status(entry: dict) -> str:
+    """Il primo passo mancante, o l'errore dell'ultimo completato."""
     if "camera_matrix" not in entry:
         return "Da calibrare"
+    if _resolution_changed(entry):
+        return "Da ricalibrare"
+    if "extrinsics" in entry:
+        label, rms = "Calibrata", entry["extrinsics"].get("rms")
+    else:
+        label, rms = "Intrinseci", entry.get("rms")
+    return label if rms is None else f"{label} · {rms:.2f} px"
+
+
+def status_detail(entry: dict) -> str:
+    """Spiegazione estesa dello stato, per il tooltip."""
+    if "camera_matrix" not in entry:
+        return ""
+    if _resolution_changed(entry):
+        return "Risoluzione cambiata"
+    errors = [("Intrinseci", entry.get("rms")),
+              ("Estrinseci", entry.get("extrinsics", {}).get("rms"))]
+    return " · ".join(f"{label} {rms:.2f} px" for label, rms in errors if rms is not None)
+
+
+def _resolution_changed(entry: dict) -> bool:
     size = (entry.get("image_width"), entry.get("image_height"))
-    if all(resolution(entry)) and resolution(entry) != size:
-        return "Da ricalibrare (risoluzione cambiata)"
-    rms = entry.get("rms")
-    return "Calibrata" if rms is None else f"Calibrata · RMS {rms:.2f} px"
+    return all(resolution(entry)) and resolution(entry) != size
+
+
+def _setup(entry: dict) -> tuple:
+    """Ciò da cui dipende la posa: se cambia, gli estrinseci non valgono più."""
+    return str(entry.get("source", "0")), resolution(entry), entry.get("calibrated_at")
 
 
 def load(path: Path) -> dict:
@@ -69,6 +94,9 @@ def put_camera(path: Path, name: str, entry: dict, old: str | None = None):
     """Aggiunge o aggiorna una camera; con `old` la rinomina, mantenendone la posizione."""
     data = load(path)
     cameras = data["cameras"]
+    previous = cameras.get(name if old is None else old)
+    if previous is not None and _setup(previous) != _setup(entry):
+        entry = {k: v for k, v in entry.items() if k != "extrinsics"}
     if old is not None and old != name:
         if name in cameras:
             raise ValueError(f"La camera «{name}» esiste già")
