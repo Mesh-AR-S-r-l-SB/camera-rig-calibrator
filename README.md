@@ -24,55 +24,14 @@ py -3.11 -m venv .venv
 
 ## Usage
 
-The application starts maximised (F11 toggles full screen) on the list of **rig cameras**. Use *Add…* to enter a name, a source (camera index or RTSP/HTTP URL) and a resolution, then double-click a camera to open its intrinsic calibrator. The resolution is applied to local cameras only: a network stream keeps its own.
+**Full instructions: [user manual](docs/user-manual.md).**
 
-*Edit…*, *Remove* and *Export…* act on the list. *Calibrate* (extrinsics) is not available yet. *← Rig* goes back to the list.
+1. *Add…* a camera: name, source (camera index or RTSP/HTTP URL) and resolution. Double-click it.
+2. Set the *Target* type and its real dimensions (*SVG…* creates one to print).
+3. Move the target until the 4 bars **X, Y, Size, Skew** are full; samples are captured automatically.
+4. Check the result and press **SAVE**.
 
-The language follows the system (Italian or English) and can be changed with the flag selector at the top of the camera list.
-
-### Calibrating a camera
-
-1. **Target**: choose the type (chessboard, circles, asymmetric circles, ChArUco) and enter its real dimensions.
-   For a chessboard you count the **inner corners** (a board of 10x7 squares = 9x6 corners).
-   *SVG…*, next to *Type*, creates a true-scale SVG: print it at 100% and measure a side.
-2. The camera opens by itself (*Retry* appears if it does not respond). Move the target until the 4 bars **X, Y, Size, Skew** are full (as in ROS).
-   Samples are captured automatically, only when the target is still and its pose differs from the previous ones.
-   Areas already covered turn green in the preview.
-3. From the third sample on, every new one triggers a recalibration: the **Intrinsics** panel (RMS, linearity error, views used, matrix and distortion coefficients) and the rectified preview are updated. The alpha slider goes from 0 (crop) to 1 (keep every pixel).
-   When you open a camera that is already calibrated, they show the saved calibration.
-4. **SAVE** is enabled when the 4 bars reach 100% and writes the calibration into the rig camera, asking for confirmation if it already has one.
-
-Distortion models: `plumb_bob` (5 coefficients), `rational_polynomial` (8 coefficients, default), `equidistant` (fisheye).
-
-Under *Calibration > Advanced* you can set the maximum target movement between frames, accept every view (no diversity filter) and turn off the automatic rejection of outlier views.
-
-*Target* and *Calibration* parameters are shared by all cameras and saved on every change in `%LOCALAPPDATA%\Mesh AR\calibrator.yaml`, together with the language. Changing the target resets the samples.
-
-### Tips
-
-- Always calibrate at the resolution you will use in production: intrinsics depend on it.
-- An RMS below about 0.5 px is good. With fewer than ~15 varied views the result is unreliable.
-
-## Camera file
-
-All cameras, calibrated or not, are stored in `%LOCALAPPDATA%\Mesh AR\cameras.yaml` (`~/.local/share/Mesh AR/` where `LOCALAPPDATA` is not defined).
-*Export…* saves a copy wherever you like.
-A camera that has not been calibrated only has `source` and `resolution`.
-
-```yaml
-version: 1
-cameras:
-  left:                # camera name
-    image_width: 1280
-    image_height: 720
-    # ... camera_matrix, distortion_*, rectification/projection_matrix as in ROS camera_info
-    source: '0'
-    resolution: [1280, 720]
-    rms: 0.21
-    calibrated_at: '2026-12-27T10:00:00+01:00'
-```
-
-If the source, resolution or calibration date of a camera changes, its `extrinsics` are dropped.
+Cameras and calibrations are stored in `%LOCALAPPDATA%\Mesh AR\cameras.yaml`, in the ROS `camera_info` format.
 
 ## Development
 
