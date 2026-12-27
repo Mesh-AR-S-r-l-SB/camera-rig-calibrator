@@ -251,6 +251,19 @@ def camera_info(calib: Calibration, name: str, alpha: float = 0.0) -> dict:
     }
 
 
+def from_camera_info(info: dict) -> Calibration:
+    """Inverso di camera_info (senza gli errori per vista, che non vengono salvati)."""
+    model = info["distortion_model"]
+    if model not in MODELS:
+        raise ValueError(f"Modello sconosciuto: {model}")
+    rms = info.get("rms")
+    return Calibration(
+        model, (int(info["image_width"]), int(info["image_height"])),
+        np.array(info["camera_matrix"]["data"], float).reshape(3, 3),
+        np.array(info["distortion_coefficients"]["data"], float),
+        float("nan") if rms is None else float(rms), [], [])
+
+
 def write_png(path: Path, image: np.ndarray):
     # cv2.imwrite su Windows fallisce con percorsi non ASCII.
     ok, buf = cv2.imencode(".png", image)
