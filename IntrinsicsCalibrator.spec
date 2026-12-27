@@ -6,7 +6,7 @@ import shutil
 import sys
 from importlib import metadata
 
-# Testi delle licenze: finiscono nell'exe (Informazioni > Licenze) e in dist/licenses.zip
+# Licence texts: bundled in the exe (About > Licences) and in dist/licenses.zip
 LICENSES = os.path.join(workpath, "licenses")
 shutil.rmtree(LICENSES, ignore_errors=True)
 shutil.copytree("licenses", LICENSES)
@@ -54,8 +54,8 @@ a = Analysis(
     excludes=EXCLUDES,
     noarchive=False,
 )
-# Gli hook di PySide6 aggiungono DLL che l'app non usa, anche se i moduli sono esclusi.
-# Qt Virtual Keyboard in particolare è GPL-3.0: non deve entrare nell'exe.
+# The PySide6 hooks add DLLs the app does not use, even when the modules are excluded.
+# Qt Virtual Keyboard in particular is GPL-3.0: it must not end up in the exe.
 UNUSED_QT = re.compile(r"(Qt6(Network|Pdf|Qml|Quick|VirtualKeyboard)\w*|qtvirtualkeyboardplugin"
                        r"|qpdf|qtuiotouchplugin)\.dll$|[\\/](networkinformation|tls)[\\/]", re.I)
 a.binaries = [b for b in a.binaries if not UNUSED_QT.search(b[0])]

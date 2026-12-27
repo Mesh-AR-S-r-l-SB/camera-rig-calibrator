@@ -1,6 +1,6 @@
 name: release
 
-# Si attiva con un tag, es:  git tag v1.0.0 && git push origin v1.0.0
+# Triggered by a tag, e.g.:  git tag v1.0.0 && git push origin v1.0.0
 on:
   push:
     tags: ["v*"]
@@ -17,19 +17,19 @@ jobs:
         if: ${{ github.server_url == 'https://github.com' }}
         with:
           python-version: "3.11"
-      # Nessun setup-python: si usa il Python 3.11 già installato sul runner
+      # No setup-python on Forgejo: the Python 3.11 installed on the runner is used
       - run: python -m pip install -r requirements.txt pyinstaller pytest
       - name: Test
         run: python -m pytest tests
         env:
           QT_QPA_PLATFORM: offscreen
       - run: python -m PyInstaller --clean --noconfirm IntrinsicsCalibrator.spec
-      - name: Crea la release e carica l'exe (Forgejo)
+      - name: Create the release and upload the exe (Forgejo)
         if: ${{ !(github.server_url == 'https://github.com') }}
         shell: powershell
         env:
-          # Secret "PACKAGE_TOKEN": token personale con permesso write:repository.
-          # Se manca si prova con il token automatico del job (GITHUB_TOKEN / github.token).
+          # Secret "PACKAGE_TOKEN": personal token with write:repository permission.
+          # If missing, the job's automatic token is tried (GITHUB_TOKEN / github.token).
           TOKEN: ${{ secrets.PACKAGE_TOKEN || secrets.GITHUB_TOKEN || github.token }}
           API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
           TAG: ${{ github.ref_name }}
@@ -37,24 +37,24 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           $ErrorActionPreference = 'Stop'
-          # ref_name puo' risultare vuoto: si ripiega su github.ref (refs/tags/vX)
+          # ref_name can be empty: fall back to github.ref (refs/tags/vX)
           $tag = $env:TAG
           if (-not $tag) { $tag = $env:REF -replace '^refs/tags/', '' }
           Write-Host "tag='$tag' ref='$env:REF' sha='$env:SHA'"
-          if (-not $tag -or $tag -eq $env:REF) { Write-Host 'Tag non determinabile'; exit 1 }
+          if (-not $tag -or $tag -eq $env:REF) { Write-Host 'Cannot determine the tag'; exit 1 }
           Set-Location dist
           $name = "IntrinsicsCalibrator-$tag-windows-x64.exe"
           Copy-Item IntrinsicsCalibrator.exe $name
           $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
           [IO.File]::WriteAllText("$PWD\$name.sha256", "$hash  $name`n")
 
-          # Se esiste gia' una release per questo tag (es. tag ri-pubblicato) la si sostituisce
+          # A release that already exists for this tag (e.g. a re-pushed tag) is replaced
           try {
             $old = Invoke-RestMethod -Headers @{ Authorization = "token $env:TOKEN" } -Uri "$env:API/releases/tags/$tag"
             Invoke-RestMethod -Method Delete -Headers @{ Authorization = "token $env:TOKEN" } -Uri "$env:API/releases/$($old.id)" | Out-Null
           } catch { }
 
-          $body = @{ tag_name = $tag; target_commitish = $env:SHA; name = $tag; body = "Build automatica di $tag" } | ConvertTo-Json
+          $body = @{ tag_name = $tag; target_commitish = $env:SHA; name = $tag; body = "Automated build of $tag" } | ConvertTo-Json
           $rel = Invoke-RestMethod -Method Post -Uri "$env:API/releases" `
             -Headers @{ Authorization = "token $env:TOKEN" } `
             -ContentType 'application/json' -Body $body
@@ -67,7 +67,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
 
-      - name: Elimina le release vecchie (Forgejo, resta solo l'ultima)
+      - name: Delete old releases (Forgejo, only the latest is kept)
         if: ${{ !(github.server_url == 'https://github.com') }}
         shell: powershell
         env:
@@ -75,7 +75,7 @@ jobs:
           API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
           KEEP: "1"
         run: |
-          # Un errore qui non deve far fallire la release appena pubblicata
+          # An error here must not fail the release just published
           $ErrorActionPreference = 'Continue'
           $h = @{ Authorization = "token $env:TOKEN" }
           try {
@@ -87,14 +87,14 @@ jobs:
             }
             $old = $all | Sort-Object { [datetime]$_.created_at } -Descending | Select-Object -Skip ([int]$env:KEEP)
             foreach ($rel in $old) {
-              Write-Host "Elimino la release $($rel.tag_name)"
+              Write-Host "Deleting release $($rel.tag_name)"
               Invoke-RestMethod -Method Delete -Headers $h -Uri "$env:API/releases/$($rel.id)" | Out-Null
             }
           } catch {
-            Write-Host "Pulizia release non riuscita: $_"
+            Write-Host "Release cleanup failed: $_"
           }
 
-      - name: Crea la release e carica l'exe (GitHub)
+      - name: Create the release and upload the exe (GitHub)
         if: ${{ github.server_url == 'https://github.com' }}
         shell: powershell
         env:
@@ -111,9 +111,9 @@ jobs:
           [IO.File]::WriteAllText("$PWD\$name.sha256", "$hash  $name`n")
           $licenses = "IntrinsicsCalibrator-$tag-licenses.zip"
           Copy-Item licenses.zip $licenses
-          gh release create $tag $name "$name.sha256" $licenses --title $tag --notes "Build automatica di $tag"
+          gh release create $tag $name "$name.sha256" $licenses --title $tag --notes "Automated build of $tag"
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          # Tiene solo l'ultima release (le tag restano)
+          # Keep only the latest release (tags remain)
           $old = gh release list --limit 100 --json tagName,createdAt | ConvertFrom-Json |
             Sort-Object createdAt -Descending | Select-Object -Skip ([int]$env:KEEP)
           foreach ($r in $old) { gh release delete $r.tagName --yes }
