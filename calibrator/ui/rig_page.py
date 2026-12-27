@@ -87,7 +87,7 @@ class CameraDialog(QtWidgets.QDialog):
 class RigPage(QtWidgets.QWidget):
     """List of the cameras, with the actions to manage them."""
 
-    calibrate_requested = QtCore.Signal(str)
+    intrinsics_requested = QtCore.Signal(str)
     extrinsics_requested = QtCore.Signal()
     about_requested = QtCore.Signal()
     language_requested = QtCore.Signal(str)
@@ -249,7 +249,7 @@ class RigPage(QtWidgets.QWidget):
     def _open(self):
         name = self.selected()
         if name is not None:
-            self.calibrate_requested.emit(name)
+            self.intrinsics_requested.emit(name)
 
     def _export(self):
         path, _ = QtWidgets.QFileDialog.getSaveFileName(

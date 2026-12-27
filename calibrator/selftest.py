@@ -70,7 +70,7 @@ def _check(report: dict):
     # From the camera list to the saved calibration
     window = app.window
     table = window.rig_page.table
-    page = window.calib_page
+    page = window.intrinsics_page
     expect(table.rowCount() == 1, "camera file read")
     table.selectRow(0)
     table.cellDoubleClicked.emit(0, 0)

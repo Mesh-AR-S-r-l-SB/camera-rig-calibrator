@@ -171,17 +171,17 @@ def calibrate(views: list[Detection], image_size: tuple[int, int],
 
     if not (np.isfinite(K).all() and np.isfinite(D).all()):
         raise ValueError(tr("Calibration does not converge: collect more varied views"))
-    calib = Intrinsics(model, image_size, K, D, float(rms))
+    intrinsics = Intrinsics(model, image_size, K, D, float(rms))
     errors = [e for k in used
-              if (e := linear_error(views[k], calib)) is not None]
-    return replace(calib, views=len(views), rejected=tuple(sorted(rejected)),
+              if (e := linear_error(views[k], intrinsics)) is not None]
+    return replace(intrinsics, views=len(views), rejected=tuple(sorted(rejected)),
                    linear_error=float(np.mean(errors)) if errors else math.nan)
 
 
-def linear_error(det: Detection, calib: Intrinsics) -> float | None:
+def linear_error(det: Detection, intrinsics: Intrinsics) -> float | None:
     """RMS (px) distance of the rectified points from the line fitted to their row."""
     cols = det.board.cols - (det.board.pattern == Pattern.CHARUCO)  # points in a row
-    pts = calib.rectify_points(det.corners)
+    pts = intrinsics.rectify_points(det.corners)
     residuals: list[float] = []
     for row in np.unique(det.ids // cols):
         line = pts[det.ids // cols == row]

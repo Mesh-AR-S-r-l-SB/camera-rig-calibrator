@@ -1,0 +1,134 @@
+# Intrinsics page and session. Boxes without members are detailed in another diagram.
+...@styles
+...@legend
+
+direction: down
+
+ui: {
+  tooltip: "Qt interface: windows, widgets and the threads that keep it responsive"
+  IntrinsicsPage: {
+    tooltip: "Live preview of one camera: shows progress and result, leaves the rest to the session"
+    shape: class
+    class: plain
+    +left: "Signal(str)"
+    "+open(name)": None
+  }
+  SessionPage: {
+    tooltip: "What the two calibration pages share: settings, calibration jobs, leaving and saving"
+    shape: class
+    class: plain
+  }
+  SetupPanel: {
+    tooltip: "Edits the description of the printed target and the calibration options"
+    shape: class
+    class: plain
+  }
+  IntrinsicsView: {
+    tooltip: "Shows errors, camera matrix and distortion coefficients"
+    shape: class
+    class: plain
+    "+clear()": None
+    "+set_state(text)": None
+    "+set_values(intrinsics)": None
+  }
+  VideoLabel: {
+    tooltip: "Shows the camera images, scaled to the window"
+    shape: class
+    class: plain
+    "+clear_frame(text)": None
+    "+show_bgr(bgr)": None
+  }
+  CaptureWorker: {
+    tooltip: "Thread that reads the camera and looks for the target, one image at a time"
+    shape: class
+    class: contract
+    +frame_ready: "Signal(image, Detection)"
+    +ended: "Signal(str)"
+    "+run()": None
+    "+ack()": None
+    "+stop()": None
+  }
+  CalibrationThread: {
+    tooltip: "Thread that runs the calibration prepared by the session"
+    shape: class
+    class: contract
+  }
+}
+
+session: {
+  tooltip: "Calibration in progress, without interface code"
+  IntrinsicsSession: {
+    tooltip: "Everything the interface needs to calibrate a camera"
+    shape: class
+    class: contract
+    +name: str
+    +camera: Camera
+    +db: SampleDB
+    +intrinsics: "Intrinsics | None"
+    +from_file: bool
+    +alpha: float
+    +ready: bool
+    "+open(name)": None
+    "+reset()": None
+    "+add(name, image, det, now)": "tuple[bool, str]"
+    "+forget(name)": None
+    "+rectify(on)": None
+    "+render(name, image, det)": ndarray
+    "+save_warning()": "tuple[str, str] | None"
+    "+save()": None
+  }
+  Session: {
+    tooltip: "What the two calibrations share: cameras, target, samples and jobs (abstract)"
+    shape: class
+    class: contract
+  }
+}
+
+vision: {
+  tooltip: "Computer vision, independent of files and interface"
+  CameraSource: {
+    tooltip: "A webcam or a network stream"
+    shape: class
+    class: contract
+  }
+  SampleDB: {
+    tooltip: "Collects views different enough from each other and measures how much they cover"
+    shape: class
+    class: contract
+  }
+  intrinsics_funcs: "intrinsics «module»" {
+    tooltip: "Solves for the intrinsics, drops outlier views and measures linearity"
+    shape: class
+    class: plain
+  }
+}
+
+storage: {
+  tooltip: "Files kept between runs, in the user's Mesh AR folder"
+  Camera: {
+    tooltip: "One camera of the rig: setup, calibration and status"
+    shape: class
+    class: data
+  }
+}
+
+ui.IntrinsicsPage <-> ui.IntrinsicsView: intrinsics {
+  class: owns
+  target-arrowhead: 1
+}
+ui.IntrinsicsPage <-> ui.VideoLabel: video {
+  class: owns
+  target-arrowhead: 1
+}
+ui.IntrinsicsPage <-> ui.CaptureWorker: worker {
+  class: needs
+  target-arrowhead: 0..1
+}
+session.IntrinsicsSession -> vision.intrinsics_funcs: calibrate
+ui.IntrinsicsPage -> session.IntrinsicsSession
+ui.IntrinsicsPage -> ui.SessionPage: {
+  class: extends
+}
+session.IntrinsicsSession -> session.Session: {
+  class: extends
+}

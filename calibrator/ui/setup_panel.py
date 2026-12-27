@@ -5,10 +5,9 @@ from pathlib import Path
 
 from PySide6 import QtCore, QtWidgets
 
-from ..extrinsics_session import ExtrinsicsSession
 from ..i18n import tr
 from ..models import ArucoDict, Model, Pattern
-from ..session import CalibrationSession
+from ..session import Session
 
 
 class SetupPanel(QtWidgets.QWidget):
@@ -17,7 +16,7 @@ class SetupPanel(QtWidgets.QWidget):
     changed = QtCore.Signal(str)  # key of the modified setting
     message = QtCore.Signal(str)  # for the status bar
 
-    def __init__(self, session: CalibrationSession | ExtrinsicsSession, with_model: bool = True):
+    def __init__(self, session: Session, with_model: bool = True):
         super().__init__()
         self.session = session
         self.settings = session.settings

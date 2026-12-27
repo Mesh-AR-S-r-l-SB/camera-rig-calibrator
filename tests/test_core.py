@@ -48,11 +48,11 @@ def test_calibration_recovers_intrinsics(model, fisheye, dist):
     """From simulated views of a known camera, calibration recovers focal length and optical centre (within 5 px) with RMS below 0.5 px. Repeated for the three distortion models."""
     board = Board("chessboard", 9, 6, 0.03)
     views = make_views(board, fisheye)
-    calib = calibrate(views, SIZE, model)
-    assert calib.rms < 0.5
-    assert abs(calib.K[0, 0] - 900) < 5 and abs(calib.K[1, 1] - 900) < 5
-    assert abs(calib.K[0, 2] - 640) < 5 and abs(calib.K[1, 2] - 480) < 5
-    err = linear_error(views[0], calib)
+    intrinsics = calibrate(views, SIZE, model)
+    assert intrinsics.rms < 0.5
+    assert abs(intrinsics.K[0, 0] - 900) < 5 and abs(intrinsics.K[1, 1] - 900) < 5
+    assert abs(intrinsics.K[0, 2] - 640) < 5 and abs(intrinsics.K[1, 2] - 480) < 5
+    err = linear_error(views[0], intrinsics)
     assert err is not None and err < 0.5
 
 
@@ -78,9 +78,9 @@ def test_outlier_rejected():
     views = make_views(board, False, n=25)
     bad = views[3].corners
     bad[:, 0, 0] += np.random.default_rng(1).normal(0, 15, len(bad)).astype(np.float32)
-    calib = calibrate(views, SIZE, "plumb_bob", reject_outliers=True)
-    assert 3 in calib.rejected and calib.views == 25
-    assert calib.rms < 0.5
+    intrinsics = calibrate(views, SIZE, "plumb_bob", reject_outliers=True)
+    assert 3 in intrinsics.rejected and intrinsics.views == 25
+    assert intrinsics.rms < 0.5
 
 
 def test_detect_rendered_chessboard():

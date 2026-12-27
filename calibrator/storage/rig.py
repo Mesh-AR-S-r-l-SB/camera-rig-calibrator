@@ -105,21 +105,21 @@ class Camera:
             extra = {**extra, "source": source, "resolution": list(resolution)}
         return replace(self, source=source, resolution=resolution, extra=extra)
 
-    def with_intrinsics(self, calib: Intrinsics, alpha: float = 0.0) -> Camera:
+    def with_intrinsics(self, intrinsics: Intrinsics, alpha: float = 0.0) -> Camera:
         """The same camera with a calibration made now.
 
         `alpha` is the scale of the rectified image, see Intrinsics.
         """
         # without how it went, which is not stored
-        stored = Intrinsics(calib.model, calib.image_size, calib.K,
-                            calib.distortion_coefficients, calib.rms)
+        stored = Intrinsics(intrinsics.model, intrinsics.image_size, intrinsics.K,
+                            intrinsics.distortion_coefficients, intrinsics.rms)
         projection = np.zeros((3, 4))
-        projection[:, :3] = calib.new_camera_matrix(alpha)
+        projection[:, :3] = intrinsics.new_camera_matrix(alpha)
         extra = self.extra
         if self.error is not None:
             extra = {k: v for k, v in extra.items() if k not in _CALIBRATION_KEYS}
         return replace(
-            self, resolution=calib.image_size, intrinsics=stored, rectification=np.eye(3),
+            self, resolution=intrinsics.image_size, intrinsics=stored, rectification=np.eye(3),
             projection=projection, calibrated_source=None, extra=extra, error=None,
             calibrated_at=datetime.now().astimezone().isoformat(timespec="seconds"))
 
@@ -243,22 +243,22 @@ def _camera_to_dict(camera: Camera, name: str) -> dict:
         renamed = {"camera_name": name} if "camera_name" in camera.extra else {}
         return {**camera.extra, **renamed}
     data = {**camera.extra, "source": camera.source, "resolution": list(camera.resolution)}
-    calib = camera.intrinsics
-    if calib is not None:
+    intrinsics = camera.intrinsics
+    if intrinsics is not None:
         data.update({
-            "image_width": calib.image_size[0],
-            "image_height": calib.image_size[1],
+            "image_width": intrinsics.image_size[0],
+            "image_height": intrinsics.image_size[1],
             "camera_name": name,
-            "camera_matrix": _matrix(calib.K, 3, 3),
-            "distortion_model": str(calib.model),
+            "camera_matrix": _matrix(intrinsics.K, 3, 3),
+            "distortion_model": str(intrinsics.model),
             "distortion_coefficients": _matrix(
-                calib.distortion_coefficients, 1, calib.distortion_coefficients.size)})
+                intrinsics.distortion_coefficients, 1, intrinsics.distortion_coefficients.size)})
         if camera.rectification is not None:
             data["rectification_matrix"] = _matrix(camera.rectification, 3, 3)
         if camera.projection is not None:
             data["projection_matrix"] = _matrix(camera.projection, 3, 4)
         if camera._intrinsics_rms is not None:
-            data["rms"] = calib.rms
+            data["rms"] = intrinsics.rms
         if camera.calibrated_at is not None:
             data["calibrated_at"] = camera.calibrated_at
         if camera.calibrated_source is not None:

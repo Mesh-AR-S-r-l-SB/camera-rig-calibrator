@@ -42,11 +42,11 @@ POSES = {"left": (np.eye(3), np.zeros(3)), "middle": look_at([0.5, 0.1, 0.1]),
 def project(name, points):
     """Pixels of points given in the reference frame."""
     R, t = POSES[name]
-    calib = INTRINSICS[name]
+    intrinsics = INTRINSICS[name]
     local = ((points - t) @ R).reshape(1, -1, 3)
-    fn = cv2.fisheye.projectPoints if calib.is_fisheye else cv2.projectPoints
-    return fn(local, np.zeros(3), np.zeros(3), calib.K,
-              calib.distortion_coefficients)[0].reshape(-1, 1, 2)
+    fn = cv2.fisheye.projectPoints if intrinsics.is_fisheye else cv2.projectPoints
+    return fn(local, np.zeros(3), np.zeros(3), intrinsics.K,
+              intrinsics.distortion_coefficients)[0].reshape(-1, 1, 2)
 
 
 def make_views(n=20, seed=0, noise=0.1):
@@ -152,8 +152,8 @@ def test_symmetric_targets_are_refused():
 def session(tmp_path):
     """A session on a rig with the three cameras, plus one without intrinsics."""
     store = RigStore(tmp_path / "cameras.yaml")
-    for i, (name, calib) in enumerate(INTRINSICS.items()):
-        store.put(name, Camera(str(i)).with_intrinsics(calib))
+    for i, (name, intrinsics) in enumerate(INTRINSICS.items()):
+        store.put(name, Camera(str(i)).with_intrinsics(intrinsics))
     store.put("new", Camera("3"))
     session = ExtrinsicsSession(store, Settings(square_mm=30.0, path=tmp_path / "s.yaml"))
     session.update_board()

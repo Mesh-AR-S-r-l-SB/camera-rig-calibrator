@@ -78,23 +78,23 @@ class IntrinsicsView(QtWidgets.QGroupBox):
     def set_state(self, text: str):
         self.state.setText(text)
 
-    def set_values(self, calib: Intrinsics):
+    def set_values(self, intrinsics: Intrinsics):
         """Shows a calibration, with how it went if it has just been made."""
-        rms = math.nan if calib.rms is None else calib.rms
+        rms = math.nan if intrinsics.rms is None else intrinsics.rms
         self.rms.setText(f"{rms:.3f} px" if math.isfinite(rms) else "—")
         self.rms.setStyleSheet(f"font-size:22px;font-weight:bold;color:{_rms_color(rms)};")
-        linear = calib.linear_error
+        linear = intrinsics.linear_error
         self.linear.setText(f"{linear:.3f} px" if math.isfinite(linear) else "—")
-        used = calib.views - len(calib.rejected)
-        self.views.setText(f"{used} / {calib.views}" if calib.views else "—")
-        K = calib.K
+        used = intrinsics.views - len(intrinsics.rejected)
+        self.views.setText(f"{used} / {intrinsics.views}" if intrinsics.views else "—")
+        K = intrinsics.K
         for label, v in zip(self.matrix, (K[0, 0], K[1, 1], K[0, 2], K[1, 2])):
             label.setText(f"{v:.1f}")
-        names = COEFFS.get(calib.model, ())
+        names = COEFFS.get(intrinsics.model, ())
         for i, (caption, value) in enumerate(self.coeffs):
-            used = i < min(len(names), calib.distortion_coefficients.size)
+            used = i < min(len(names), intrinsics.distortion_coefficients.size)
             caption.setVisible(used)
             value.setVisible(used)
             if used:
                 caption.setText(names[i])
-                value.setText(f"{calib.distortion_coefficients.flat[i]:.4f}")
+                value.setText(f"{intrinsics.distortion_coefficients.flat[i]:.4f}")

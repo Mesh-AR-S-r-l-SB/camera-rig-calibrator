@@ -56,7 +56,8 @@ They run `dist\IntrinsicsCalibrator.exe` (or the file in `IC_EXE`) through the w
 |---|---|
 | `app.py` | start of the application and choice of the language |
 | `ui/` | main window, rig page, calibration pages and their widgets |
-| `session.py` | calibration of one camera, from the first frame to saving, without interface code |
+| `session.py` | what the two calibrations share: cameras, target, samples and jobs |
+| `intrinsics_session.py` | calibration of one camera, from the first frame to saving, without interface code |
 | `extrinsics_session.py` | extrinsic calibration of the rig, from the shared views to saving, without interface code |
 | `vision/` | targets and detection, image sources, intrinsic and extrinsic calibration |
 | `storage/` | camera file, saved parameters, ROS `camera_info` format |

@@ -49,7 +49,7 @@ ui: {
     tooltip: "Start page: lists the cameras of the rig, to add, edit, remove, export and open them"
     shape: class
     class: plain
-    +calibrate_requested: "Signal(str)"
+    +intrinsics_requested: "Signal(str)"
     +extrinsics_requested: Signal
     +language_requested: "Signal(str)"
     +about_requested: Signal
@@ -92,7 +92,7 @@ ui: {
     shape: class
     class: plain
   }
-  CalibrationPage: {
+  IntrinsicsPage: {
     tooltip: "Live preview of one camera: shows progress and result, leaves the rest to the session"
     shape: class
     class: plain
@@ -120,7 +120,7 @@ session: {
     shape: class
     class: contract
   }
-  CalibrationSession: {
+  IntrinsicsSession: {
     tooltip: "Everything the interface needs to calibrate a camera"
     shape: class
     class: contract
@@ -142,14 +142,14 @@ app.Application <-> storage.Settings: settings {
   class: owns
   target-arrowhead: 1
 }
-app.Application -> session.CalibrationSession: {
+app.Application -> session.IntrinsicsSession: {
   class: creates
 }
 ui.MainWindow <-> ui.RigPage: rig_page {
   class: owns
   target-arrowhead: 1
 }
-ui.MainWindow <-> ui.CalibrationPage: calib_page {
+ui.MainWindow <-> ui.IntrinsicsPage: intrinsics_page {
   class: owns
   target-arrowhead: 1
 }

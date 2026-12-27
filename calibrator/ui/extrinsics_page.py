@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Callable
 from functools import partial
 
 import numpy as np
@@ -12,9 +11,9 @@ from PySide6 import QtCore, QtWidgets
 from ..extrinsics_session import TARGET_VIEWS, ExtrinsicsSession
 from ..i18n import tr
 from ..models import Extrinsics
-from .setup_panel import SetupPanel
+from .session_page import SessionPage
 from .video import VideoLabel
-from .workers import CalibrationThread, CaptureWorker
+from .workers import CaptureWorker
 
 
 class CameraTile(QtWidgets.QWidget):
@@ -84,28 +83,19 @@ class CameraTile(QtWidgets.QWidget):
         self.closed.emit(self.name)
 
 
-class ExtrinsicsPage(QtWidgets.QWidget):
+class ExtrinsicsPage(SessionPage):
     """Finds where the cameras of the rig are, from a target shown to several of them at once."""
 
-    left = QtCore.Signal()        # go back to the rig
-    message = QtCore.Signal(str)  # for the status bar
+    left = QtCore.Signal()  # go back to the rig
 
     def __init__(self, session: ExtrinsicsSession):
-        super().__init__()
-        self.session = session
+        super().__init__(session, with_model=False)
         self.tiles: dict[str, CameraTile] = {}
-        self.calib_thread: CalibrationThread | None = None
         self._build_ui()
 
     # ---------------------------------------------------------------- UI
     def _build_ui(self):
         self.grid = QtWidgets.QGridLayout()
-        side = QtWidgets.QVBoxLayout()
-
-        self.setup = SetupPanel(self.session, with_model=False)
-        self.setup.changed.connect(self._setting_changed)
-        self.setup.message.connect(self.message)
-        side.addWidget(self.setup)
 
         self.poses_box = QtWidgets.QGroupBox()
         box = QtWidgets.QVBoxLayout(self.poses_box)
@@ -131,40 +121,11 @@ class ExtrinsicsPage(QtWidgets.QWidget):
         self.state = QtWidgets.QLabel()
         self.state.setWordWrap(True)
         box.addWidget(self.state)
-        side.addWidget(self.poses_box)
-        side.addStretch(1)
 
-        panel = QtWidgets.QWidget()
-        panel.setLayout(side)
-        scroll = QtWidgets.QScrollArea(widgetResizable=True)
-        scroll.setWidget(panel)
-
-        header = QtWidgets.QHBoxLayout()
-        self.back_btn = QtWidgets.QPushButton("← Rig")
-        self.back_btn.clicked.connect(self._back)
-        title = QtWidgets.QLabel(tr("Extrinsics"))
-        title.setStyleSheet("font-size:16px;font-weight:bold;")
-        header.addWidget(self.back_btn)
-        header.addWidget(title, 1)
-
-        buttons = QtWidgets.QHBoxLayout()
-        self.reset_btn = QtWidgets.QPushButton(tr("Reset"))
-        self.reset_btn.clicked.connect(self._restart)
-        self.save_btn = QtWidgets.QPushButton(tr("SAVE"))
-        self.save_btn.setToolTip(
+        right = self._side_column(
+            [], QtWidgets.QLabel(tr("Extrinsics")), [self.poses_box],
             tr("Save to the rig file (once every linked camera has {count} views)")
             .format(count=TARGET_VIEWS))
-        self.save_btn.clicked.connect(self._save)
-        buttons.addWidget(self.reset_btn)
-        buttons.addWidget(self.save_btn, 1)
-
-        right = QtWidgets.QWidget()
-        right.setFixedWidth(420)
-        column = QtWidgets.QVBoxLayout(right)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.addLayout(header)
-        column.addWidget(scroll, 1)
-        column.addLayout(buttons)
 
         layout = QtWidgets.QHBoxLayout(self)
         layout.addLayout(self.grid, 1)
@@ -187,11 +148,7 @@ class ExtrinsicsPage(QtWidgets.QWidget):
                 item = QtWidgets.QTableWidgetItem(text)
                 item.setToolTip(position if column else name)
                 self.table.setItem(row, column, item)
-        ready = session.ready
-        self.save_btn.setEnabled(ready)
-        self.save_btn.setStyleSheet(
-            "font-weight:bold;background:palette(highlight);"
-            "color:palette(highlighted-text);" if ready else "")
+        super()._update_ui()
 
     def _show_state(self):
         poses = self.session.poses
@@ -207,18 +164,7 @@ class ExtrinsicsPage(QtWidgets.QWidget):
         self.state.setText(text)
 
     # ----------------------------------------------------------- Settings
-    def _setting_changed(self, key: str):
-        if key == "reject_outliers":
-            self.session.invalidate()
-            self._calibrate()
-        elif key not in ("model", "max_speed_px", "accept_all"):
-            self._apply_board()
-
-    def _apply_board(self):
-        """Applies the configured target; if it changed, the collected views are void."""
-        changed, error = self.session.update_board()
-        if error:
-            self.message.emit(tr("Invalid target: {error}").format(error=error))
+    def _board_applied(self, changed: bool, error: str):
         self.state.setText(tr("Invalid target: {error}").format(error=error) if error else "")
         if not error:
             self._show_state()
@@ -250,37 +196,22 @@ class ExtrinsicsPage(QtWidgets.QWidget):
         for tile in self.tiles.values():
             tile.start()
 
-    def _restart(self):
-        """Drops the views and starts again."""
-        self.session.reset()
+    def _show_session(self):
         self._show_state()
         self._update_ui()
 
-    def _back(self):
-        if self._may_discard():
-            self._leave()
-
     def _leave(self):
-        self._stop_cameras()
+        self._stop_capture()
         self.session.close()
         self.left.emit()
 
-    def shutdown(self) -> bool:
-        """Stops cameras and calibration before closing; False if the user wants to stay."""
-        if not self._may_discard():
-            return False
-        self._stop_cameras()
-        if self.calib_thread:
-            self.calib_thread.wait(10000)
-        return True
+    def _discard_question(self) -> str:
+        return tr("Leave without saving? The views collected will be lost.")
 
-    def _may_discard(self) -> bool:
-        """True if there are no unsaved views, or the user accepts to lose them."""
-        return not self.session.unsaved or QtWidgets.QMessageBox.question(
-            self, tr("Unsaved data"), tr("Leave without saving? The views collected will be lost.")
-        ) == QtWidgets.QMessageBox.Yes
+    def _saved_message(self) -> str:
+        return tr("Extrinsics saved in the rig")
 
-    def _stop_cameras(self):
+    def _stop_capture(self):
         for tile in self.tiles.values():  # all together: closing a camera can take a while
             tile.request_stop()
         for tile in self.tiles.values():
@@ -304,44 +235,9 @@ class ExtrinsicsPage(QtWidgets.QWidget):
             self._calibrate()
 
     # --------------------------------------------------------- Calibration
-    def _calibrate(self):
-        """Calibrates on the current views; if already running, restarts when it finishes."""
-        job = None if self.calib_thread else self.session.next_job()
-        if job is None:
-            return
-        self.calib_thread = CalibrationThread(job)
-        self.calib_thread.done.connect(self._calib_done)
-        self.calib_thread.failed.connect(self._calib_failed)
-        self.calib_thread.start()
+    def _calibration_failed(self, message: str):
+        self.state.setText(message)
 
-    def _finish_calib_thread(self) -> Callable:
-        """Waits for the thread and returns the job it has done."""
-        thread, self.calib_thread = self.calib_thread, None
-        thread.wait()
-        return thread.job
-
-    def _calib_failed(self, message: str):
-        if self._finish_calib_thread() is self.session.job:
-            self.state.setText(message)
-        self._calibrate()
-
-    def _calib_done(self, poses: dict[str, Extrinsics]):
-        if self.session.accept(self._finish_calib_thread(), poses):
-            self._show_state()
-            self._update_ui()
-        self._calibrate()
-
-    def _save(self):
-        missing = self.session.missing
-        if missing and QtWidgets.QMessageBox.question(
-                self, tr("Cameras without a pose"),
-                tr("These cameras will have no extrinsics: {names}. Save anyway?")
-                .format(names=", ".join(missing))) != QtWidgets.QMessageBox.Yes:
-            return
-        try:
-            self.session.save()
-        except (OSError, ValueError) as exc:
-            QtWidgets.QMessageBox.warning(self, tr("Save failed"), str(exc))
-            return
-        self._leave()
-        self.message.emit(tr("Extrinsics saved in the rig"))
+    def _calibration_done(self, result: dict[str, Extrinsics]):
+        self._show_state()
+        self._update_ui()

@@ -9,57 +9,49 @@ import numpy as np
 
 from .i18n import tr
 from .models import Extrinsics
-from .session import configured_board
-from .storage.rig import Camera, RigStore
-from .storage.settings import Settings
+from .session import Session
+from .storage.rig import Camera
 from .vision.board import Board, Detection
 from .vision.extrinsics import MIN_SHARED, calibrate_rig, linked_cameras
-from .vision.intrinsics import SampleDB
-from .vision.sources import CameraSource
 
 TARGET_VIEWS = 10  # shared views wanted for every camera
 HOLD_TIME = 1.0    # seconds the target must be still: the cameras are not synchronised
 MAX_AGE = 1.0      # seconds after which the last image of a camera is too old to be used
 
 
-class ExtrinsicsSession:
+class ExtrinsicsSession(Session[dict[str, Extrinsics]]):
     """What has been collected and computed for the rig since its calibration was opened."""
-
-    def __init__(self, store: RigStore, settings: Settings):
-        self.store = store
-        self.settings = settings  # target and options, read when needed
-        self.board: Board | None = None  # None if the settings describe an unusable one
-        self.close()
 
     # ----------------------------------------------------------------- Rig
     def open(self):
         """Starts on the cameras of the rig that have valid intrinsics."""
-        self.cameras: dict[str, Camera] = {
-            name: c for name, c in self.store.cameras.items() if c.has_valid_intrinsics}
-        self.reference = next(iter(self.cameras), "")
-        self.reset()
+        self._start({name: c for name, c in self.store.cameras.items() if c.has_valid_intrinsics})
 
-    def close(self):
-        """Leaves the rig, dropping what is not saved."""
-        self.cameras = {}
-        self.reference = ""
-        self.reset()
+    def _start(self, cameras: dict[str, Camera]):
+        self.reference = next(iter(cameras), "")
+        super()._start(cameras)
 
     def reset(self):
         """Drops the views and the poses."""
+        super().reset()
         self.views: list[dict[str, Detection]] = []  # by camera, at the same moment
-        self.samples = {name: SampleDB() for name in self.cameras}  # what each one has covered
         self.poses: dict[str, Extrinsics] = {}
-        self.unsaved = False  # views not yet saved to the rig
-        self.job: Callable[[], dict[str, Extrinsics]] | None = None  # last asked for on these views
-        self._stale = False   # some views are not calibrated yet
         self._seen: dict[str, tuple[Detection, float]] = {}   # last detection, and when
         self._still: dict[str, tuple[Detection, float]] = {}  # where it stopped, and when
 
+    # -------------------------------------------------------------- Saving
     @property
     def missing(self) -> list[str]:
         """The cameras of the rig that would be saved without a pose."""
         return [name for name in self.store.cameras if name not in self.poses]
+
+    def save_warning(self) -> tuple[str, str] | None:
+        """Asks before leaving cameras without extrinsics."""
+        if not self.missing:
+            return None
+        return (tr("Cameras without a pose"),
+                tr("These cameras will have no extrinsics: {names}. Save anyway?")
+                .format(names=", ".join(self.missing)))
 
     def save(self):
         """Writes the poses in the rig; the cameras left out lose the one they had."""
@@ -67,39 +59,13 @@ class ExtrinsicsSession:
         self.unsaved = False
 
     # -------------------------------------------------------------- Target
-    def update_board(self) -> tuple[bool, str]:
-        """Takes the target from the settings; a different one voids the collected views.
-
-        Returns whether it changed, and why the target cannot be used ("" if it can).
-        """
-        try:
-            board, error = configured_board(self.settings), ""
-            if not board.has_orientation:
-                board, error = None, tr(
-                    "it looks the same upside down. Use a ChArUco, or a chessboard "
-                    "with an even number of corners on one side and an odd one on the other")
-        except Exception as exc:  # noqa: BLE001 - shown to the user
-            board, error = None, str(exc)
-        if board == self.board:
-            return False, error
-        self.board = board
-        self.reset()
-        return True, error
-
-    def target_svg(self) -> str:
-        """The target in the settings, to be printed; ValueError if it is not a possible one."""
-        return configured_board(self.settings).svg()
-
-    # -------------------------------------------- Capture (from other threads)
-    def open_source(self, name: str) -> CameraSource:
-        """Opens a camera; OSError if it cannot."""
-        camera = self.cameras[name]
-        return CameraSource(camera.source, *camera.resolution)
-
-    def detect(self, image: np.ndarray) -> Detection | None:
-        """Looks for the current target in an image."""
-        board = self.board  # may be replaced meanwhile
-        return board.detect(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)) if board else None
+    def _make_board(self) -> Board:
+        board = super()._make_board()
+        if not board.has_orientation:
+            raise ValueError(tr(
+                "it looks the same upside down. Use a ChArUco, or a chessboard "
+                "with an even number of corners on one side and an odd one on the other"))
+        return board
 
     # --------------------------------------------------------------- Views
     def add(self, name: str, image: np.ndarray, det: Detection | None,
@@ -159,14 +125,6 @@ class ExtrinsicsSession:
         """How many of the collected views include a camera."""
         return sum(name in view for view in self.views)
 
-    def render(self, name: str, image: np.ndarray, det: Detection | None) -> np.ndarray:
-        """The image to show for a camera: covered areas in green, target found."""
-        view = image.copy()
-        self.samples[name].tint(view)
-        if det is not None:
-            det.draw(view)
-        return view
-
     # --------------------------------------------------------- Calibration
     @property
     def ready(self) -> bool:
@@ -179,26 +137,14 @@ class ExtrinsicsSession:
             self.reference, self.poses, self.job = name, {}, None
             self.invalidate()
 
-    def invalidate(self):
-        """Asks for a new calibration of the same views, after an option changed."""
-        self._stale = bool(self.views)
-
-    def next_job(self) -> Callable[[], dict[str, Extrinsics]] | None:
-        """The calibration of the current views, to run elsewhere; None if nothing is new."""
-        if not self._stale or len(self.views) < MIN_SHARED \
-                or len(linked_cameras(self.views, self.reference)) < 2:
+    def _build_job(self) -> Callable[[], dict[str, Extrinsics]] | None:
+        if len(self.views) < MIN_SHARED or len(linked_cameras(self.views, self.reference)) < 2:
             return None
-        self._stale = False
-        self.job = partial(calibrate_rig, {n: c.intrinsics for n, c in self.cameras.items()},
-                           list(self.views), self.reference, self.settings.reject_outliers)
-        return self.job
+        return partial(calibrate_rig, {n: c.intrinsics for n, c in self.cameras.items()},
+                       list(self.views), self.reference, self.settings.reject_outliers)
 
-    def accept(self, job: Callable, poses: dict[str, Extrinsics]) -> bool:
-        """Takes what a job returned, unless its views are gone or the reference changed."""
-        if job is not self.job:
-            return False
-        self.poses = poses
-        return True
+    def _apply(self, result: dict[str, Extrinsics]):
+        self.poses = result
 
 
 def _movement(a: Detection, b: Detection) -> float:

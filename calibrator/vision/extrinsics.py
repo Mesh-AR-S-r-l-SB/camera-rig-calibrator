@@ -63,16 +63,16 @@ def _inverse(transform: Transform) -> Transform:
     return R.T, -R.T @ t
 
 
-def _project(calib: Intrinsics, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _project(intrinsics: Intrinsics, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Pixels (N,2) of points in the camera frame, and their derivatives (N,2,3)."""
     zero = np.zeros(3)
-    if calib.is_fisheye:
+    if intrinsics.is_fisheye:
         pixels, J = cv2.fisheye.projectPoints(
-            points.reshape(1, -1, 3), zero, zero, calib.K, calib.distortion_coefficients)
+            points.reshape(1, -1, 3), zero, zero, intrinsics.K, intrinsics.distortion_coefficients)
         J = J[:, 11:14]
     else:
         pixels, J = cv2.projectPoints(
-            points.reshape(-1, 1, 3), zero, zero, calib.K, calib.distortion_coefficients)
+            points.reshape(-1, 1, 3), zero, zero, intrinsics.K, intrinsics.distortion_coefficients)
         J = J[:, 3:6]
     return pixels.reshape(-1, 2), J.reshape(-1, 2, 3)
 
@@ -90,7 +90,7 @@ class _Observation:
 
     camera: str
     view: int
-    calib: Intrinsics
+    intrinsics: Intrinsics
     points: np.ndarray            # (N,3), on the target
     pixels: np.ndarray            # (N,2)
     candidates: list[Transform]   # camera_from_target: a flat target can have two
@@ -101,24 +101,24 @@ class _Observation:
         points = self.points @ R.T + t
         if (points[:, 2] <= 0).any():
             return float("inf")
-        distances = _project(self.calib, points)[0] - self.pixels
+        distances = _project(self.intrinsics, points)[0] - self.pixels
         return float(np.sqrt(np.mean(np.sum(distances ** 2, axis=1))))
 
 
-def _observe(camera: str, view: int, calib: Intrinsics, det: Detection) -> _Observation | None:
+def _observe(camera: str, view: int, intrinsics: Intrinsics, det: Detection) -> _Observation | None:
     """The observation with its possible poses, None if they cannot be found."""
     points = det.board.object_points()[det.ids].astype(np.float64)
     pixels = det.corners.reshape(-1, 2).astype(np.float64)
     if len(points) < MIN_POINTS:
         return None
-    undistort = cv2.fisheye.undistortPoints if calib.is_fisheye else cv2.undistortPoints
+    undistort = cv2.fisheye.undistortPoints if intrinsics.is_fisheye else cv2.undistortPoints
     try:
-        flat = undistort(pixels.reshape(-1, 1, 2), calib.K, calib.distortion_coefficients)
+        flat = undistort(pixels.reshape(-1, 1, 2), intrinsics.K, intrinsics.distortion_coefficients)
         _, rvecs, tvecs, _ = cv2.solvePnPGeneric(
             points.reshape(-1, 1, 3), flat, np.eye(3), None, flags=cv2.SOLVEPNP_IPPE)
     except cv2.error:
         return None
-    observation = _Observation(camera, view, calib, points, pixels, [])
+    observation = _Observation(camera, view, intrinsics, points, pixels, [])
     for rvec, tvec in zip(rvecs, tvecs):
         pose = cv2.Rodrigues(rvec)[0], tvec.ravel()
         if np.isfinite(observation.error(pose)):
@@ -194,7 +194,7 @@ def _refine(observations: list[_Observation], cameras: dict[str, Transform],
             (Rc, tc), (Rv, tv) = cameras[o.camera], targets[o.view]
             on_target = o.points @ Rv.T               # rotated as in the reference frame
             rotated = (on_target + tv) @ Rc.T         # rotated as in the camera frame
-            pixels, J = _project(o.calib, rotated + tc)
+            pixels, J = _project(o.intrinsics, rotated + tc)
             residuals = (pixels - o.pixels).ravel()
             J_view = np.concatenate([-J @ Rc @ _cross_matrices(on_target), J @ Rc], axis=2)
             parts = [(blocks["view", o.view], J_view.reshape(-1, 6))]

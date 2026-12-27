@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 from PySide6 import QtCore, QtWidgets
 
-from calibrator import extrinsics_session
+from calibrator import extrinsics_session, session
 from calibrator.extrinsics_session import ExtrinsicsSession
+from calibrator.intrinsics_session import IntrinsicsSession
 from calibrator.models import Intrinsics
-from calibrator.session import CalibrationSession
 from calibrator.storage.rig import Camera, RigStore
 from calibrator.storage.settings import Settings
 from calibrator.ui.main_window import MainWindow
@@ -79,7 +79,7 @@ def test_full_flow(app, tmp_path, monkeypatch):
         def close(self):
             pass
 
-    monkeypatch.setattr(extrinsics_session, "CameraSource", FakeSource)
+    monkeypatch.setattr(session, "CameraSource", FakeSource)
     monkeypatch.setattr(extrinsics_session, "HOLD_TIME", 0.2)
     questions = []
     monkeypatch.setattr(QtWidgets.QMessageBox, "question", lambda *args: (
@@ -87,12 +87,12 @@ def test_full_flow(app, tmp_path, monkeypatch):
 
     store = RigStore(tmp_path / "cameras.yaml")
     settings = Settings(square_mm=SQUARE * 1000, accept_all=True, path=tmp_path / "s.yaml")
-    calib = Intrinsics("plumb_bob", SIZE, K, np.zeros(5), 0.2)
-    window = MainWindow(store, CalibrationSession(store, settings),
+    intrinsics = Intrinsics("plumb_bob", SIZE, K, np.zeros(5), 0.2)
+    window = MainWindow(store, IntrinsicsSession(store, settings),
                         ExtrinsicsSession(store, settings))
     assert not window.rig_page.calibrate_btn.isEnabled()
     for name, source in zip("abc", BASELINES):
-        store.put(name, Camera(source).with_intrinsics(calib))
+        store.put(name, Camera(source).with_intrinsics(intrinsics))
     window.rig_page.reload()
     window.show()
     window.rig_page.calibrate_btn.click()

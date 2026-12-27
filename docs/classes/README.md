@@ -7,11 +7,11 @@ Hover a box to read what it does.
 Dependencies go one way, and the same test checks it:
 
 ```
-app  →  ui  →  session  →  vision, storage  →  models
+app  →  ui  →  intrinsics_session, extrinsics_session  →  session  →  vision, storage  →  models
 ```
 
-The interface calibrates only through `CalibrationSession` and `ExtrinsicsSession`; besides it, it uses `storage` for the list of
-cameras and the settings. `vision` and `storage` do not know each other.
+The interface calibrates only through `IntrinsicsSession` and `ExtrinsicsSession`, both a `Session`; besides them, it uses
+`storage` for the list of cameras and the settings. `vision` and `storage` do not know each other.
 
 An arrow named like an attribute stands for that attribute, which is then not listed in the box.
 No arrows for:
@@ -22,14 +22,15 @@ No arrows for:
 
 The controls inside a widget, private helpers and the Qt methods that a class overrides are not listed.
 
-`overview.d2` imports the other five. An arrow can be repeated in several files, written the same
+`overview.d2` imports the other six. An arrow can be repeated in several files, written the same
 way: d2 draws it once. Two different arrows between the same two boxes must be in the same file,
 or one replaces the other.
 
 ![All classes](overview.svg)
 
 - [Application, main window and rig page](rig.svg)
-- [Calibration page and session](calibration.svg)
+- [What the two calibrations share](session.svg)
+- [Intrinsics page and session](intrinsics.svg)
 - [Extrinsic calibration](extrinsics.svg)
 - [Computer vision](vision.svg)
 - [Files kept between runs and data models](storage.svg)
@@ -37,5 +38,5 @@ or one replaces the other.
 To render them again, from this folder:
 
 ```
-for f in overview rig calibration extrinsics vision storage; do d2 $f.d2 $f.svg; done
+for f in overview rig session intrinsics extrinsics vision storage; do d2 $f.d2 $f.svg; done
 ```

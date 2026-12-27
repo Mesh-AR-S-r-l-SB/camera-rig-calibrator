@@ -1,0 +1,178 @@
+# What the two calibrations share. Boxes without members are detailed in another diagram.
+...@styles
+...@legend
+
+direction: down
+
+ui: {
+  tooltip: "Qt interface: windows, widgets and the threads that keep it responsive"
+  SessionPage: {
+    tooltip: "What the two calibration pages share: settings, calibration jobs, leaving and saving"
+    shape: class
+    class: plain
+    +message: "Signal(str)"
+    "+shutdown()": bool
+  }
+  IntrinsicsPage: {
+    tooltip: "Live preview of one camera: shows progress and result, leaves the rest to the session"
+    shape: class
+    class: plain
+  }
+  ExtrinsicsPage: {
+    tooltip: "Live preview of all the cameras: shows views and poses, leaves the rest to the session"
+    shape: class
+    class: plain
+  }
+  SetupPanel: {
+    tooltip: "Edits the description of the printed target and the calibration options"
+    shape: class
+    class: plain
+    +changed: "Signal(str)"
+    +message: "Signal(str)"
+    "+reload()": None
+  }
+  CalibrationThread: {
+    tooltip: "Thread that runs the calibration prepared by the session"
+    shape: class
+    class: contract
+    +done: "Signal(result)"
+    +failed: "Signal(str)"
+    +job: Callable
+    "+run()": None
+  }
+}
+
+session: {
+  tooltip: "Calibration in progress, without interface code"
+  Session: {
+    tooltip: "What the two calibrations share: cameras, target, samples and jobs (abstract)"
+    shape: class
+    class: contract
+    +unsaved: bool
+    +job: "Callable | None"
+    +ready: bool
+    "+close()": None
+    "+reset()": None
+    "+update_board()": "tuple[bool, str]"
+    "+target_svg()": str
+    "+open_source(name)": CameraSource
+    "+detect(image)": "Detection | None"
+    "+add(name, image, det, now)": "tuple[bool, str]"
+    "+forget(name)": None
+    "+render(name, image, det)": ndarray
+    "+invalidate()": None
+    "+next_job()": "Callable | None"
+    "+accept(job, result)": bool
+    "+save_warning()": "tuple[str, str] | None"
+    "+save()": None
+  }
+  IntrinsicsSession: {
+    tooltip: "Everything the interface needs to calibrate a camera"
+    shape: class
+    class: contract
+  }
+  ExtrinsicsSession: {
+    tooltip: "Everything the interface needs to calibrate the rig"
+    shape: class
+    class: contract
+  }
+  session_funcs: "session «module»" {
+    tooltip: "Target described by the settings"
+    shape: class
+    class: plain
+    "+configured_board(settings)": Board
+  }
+}
+
+vision: {
+  tooltip: "Computer vision, independent of files and interface"
+  Board: {
+    tooltip: "A calibration target: finds itself in images and draws itself for printing"
+    shape: class
+    class: data
+  }
+  SampleDB: {
+    tooltip: "Collects views different enough from each other and measures how much they cover"
+    shape: class
+    class: contract
+  }
+  CameraSource: {
+    tooltip: "A webcam or a network stream"
+    shape: class
+    class: contract
+  }
+}
+
+storage: {
+  tooltip: "Files kept between runs, in the user's Mesh AR folder"
+  RigStore: {
+    tooltip: "Reads and writes cameras.yaml"
+    shape: class
+    class: contract
+  }
+  Settings: {
+    tooltip: "Target, options and language, with their defaults; saved in calibrator.yaml"
+    shape: class
+    class: data
+  }
+  Camera: {
+    tooltip: "One camera of the rig: setup, calibration and status"
+    shape: class
+    class: data
+  }
+}
+
+ui.IntrinsicsPage -> ui.SessionPage: {
+  class: extends
+}
+session.IntrinsicsSession -> session.Session: {
+  class: extends
+}
+ui.ExtrinsicsPage -> ui.SessionPage: {
+  class: extends
+}
+session.ExtrinsicsSession -> session.Session: {
+  class: extends
+}
+ui.SessionPage <-> session.Session: session {
+  class: needs
+  target-arrowhead: 1
+}
+ui.SessionPage <-> ui.SetupPanel: setup {
+  class: owns
+  target-arrowhead: 1
+}
+ui.SessionPage <-> ui.CalibrationThread: calib_thread {
+  class: needs
+  target-arrowhead: 0..1
+}
+ui.SetupPanel <-> storage.Settings: settings {
+  class: needs
+  target-arrowhead: 1
+}
+session.Session <-> storage.RigStore: store {
+  class: needs
+  target-arrowhead: 1
+}
+session.Session <-> storage.Settings: settings {
+  class: needs
+  target-arrowhead: 1
+}
+session.Session <-> storage.Camera: cameras {
+  class: needs
+  target-arrowhead: 0..*
+}
+session.Session <-> vision.Board: board {
+  class: owns
+  target-arrowhead: 0..1
+}
+session.Session <-> vision.SampleDB: samples {
+  class: owns
+  target-arrowhead: 0..*
+}
+session.Session -> vision.CameraSource: {
+  class: creates
+}
+session.session_funcs -> vision.Board: {
+  class: creates
+}

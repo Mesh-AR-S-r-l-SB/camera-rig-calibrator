@@ -15,9 +15,11 @@ ALLOWED = {
     "storage": {"models", "i18n"},
     "vision": {"models", "i18n"},
     "session": {"models", "i18n", "storage", "vision"},
+    "intrinsics_session": {"models", "i18n", "storage", "vision", "session"},
     "extrinsics_session": {"models", "i18n", "storage", "vision", "session"},
-    "ui": {"models", "i18n", "storage", "session", "extrinsics_session", "resources"},
-    "app": {"i18n", "storage", "session", "extrinsics_session", "ui", "resources"},
+    "ui": {"models", "i18n", "storage", "session", "intrinsics_session", "extrinsics_session",
+           "resources"},
+    "app": {"i18n", "storage", "intrinsics_session", "extrinsics_session", "ui", "resources"},
 }
 TREES = {path.relative_to(PACKAGE).with_suffix("").parts: ast.parse(path.read_text(encoding="utf-8"))
          for path in PACKAGE.rglob("*.py") if path.name != "__init__.py"}
@@ -44,7 +46,7 @@ def test_dependencies_go_one_way():
 def test_calibration_logic_has_no_interface_code():
     """Computer vision and the calibration sessions do not use Qt."""
     for module, tree in TREES.items():
-        if module[0] in ("vision", "session", "extrinsics_session", "models"):
+        if module[0] in ("vision", "session", "intrinsics_session", "extrinsics_session", "models"):
             assert "PySide6" not in ast.unparse(tree), module
 
 

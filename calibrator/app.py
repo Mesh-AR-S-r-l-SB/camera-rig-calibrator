@@ -8,8 +8,8 @@ from PySide6 import QtCore, QtWidgets
 from . import i18n
 from .extrinsics_session import ExtrinsicsSession
 from .i18n import tr
+from .intrinsics_session import IntrinsicsSession
 from .resources import APP_NAME, ORG_NAME, app_icon
-from .session import CalibrationSession
 from .storage.rig import RigStore
 from .storage.settings import Settings
 from .ui import theme
@@ -56,7 +56,7 @@ class Application(QtWidgets.QApplication):
         old.deleteLater()
 
     def _new_window(self) -> MainWindow:
-        window = MainWindow(self.store, CalibrationSession(self.store, self.settings),
+        window = MainWindow(self.store, IntrinsicsSession(self.store, self.settings),
                             ExtrinsicsSession(self.store, self.settings))
         window.language_requested.connect(self.change_language)
         return window

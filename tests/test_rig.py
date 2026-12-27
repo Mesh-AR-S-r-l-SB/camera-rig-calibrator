@@ -166,20 +166,20 @@ def test_settings_and_stored_calibration(tmp_path):
     path.write_text(":\n-[", encoding="utf-8")
     assert Settings.load(path) == Settings()
 
-    calib = Intrinsics("plumb_bob", (640, 480), np.eye(3) * 500, np.zeros(5), 0.2)
+    intrinsics = Intrinsics("plumb_bob", (640, 480), np.eye(3) * 500, np.zeros(5), 0.2)
     store = RigStore(tmp_path / "cameras.yaml")
-    store.put("a", Camera().with_intrinsics(calib))
+    store.put("a", Camera().with_intrinsics(intrinsics))
     back = RigStore(store.path).cameras["a"].intrinsics
     assert back.image_size == (640, 480) and back.rms == 0.2
-    assert np.array_equal(back.K, calib.K)
-    assert np.array_equal(back.distortion_coefficients, calib.distortion_coefficients)
+    assert np.array_equal(back.K, intrinsics.K)
+    assert np.array_equal(back.distortion_coefficients, intrinsics.distortion_coefficients)
 
 
 def test_camera_info_format(tmp_path):
     """A calibration is converted to the ROS camera_info fields, with matrices of the right size."""
-    calib = Intrinsics("plumb_bob", (640, 480), np.eye(3) * 500, np.zeros(5), 0.2)
+    intrinsics = Intrinsics("plumb_bob", (640, 480), np.eye(3) * 500, np.zeros(5), 0.2)
     store = RigStore(tmp_path / "cameras.yaml")
-    store.put("cam", Camera().with_intrinsics(calib))
+    store.put("cam", Camera().with_intrinsics(intrinsics))
     info = stored(store.path, "cam")
     assert info["distortion_model"] == "plumb_bob" and info["camera_name"] == "cam"
     assert len(info["camera_matrix"]["data"]) == 9
