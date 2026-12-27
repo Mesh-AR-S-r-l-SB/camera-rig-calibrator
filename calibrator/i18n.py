@@ -7,11 +7,13 @@ _language = "en"
 
 
 def set_language(code: str):
+    """Selects the language; an unknown code means English."""
     global _language
     _language = code if code in LANGUAGES else "en"
 
 
 def language() -> str:
+    """Code of the current language."""
     return _language
 
 
@@ -21,7 +23,7 @@ def tr(text: str) -> str:
 
 
 IT = {
-    # board.py
+    # vision/board.py
     "Chessboard": "Scacchiera",
     "Circles (symmetric grid)": "Cerchi (griglia simmetrica)",
     "Asymmetric circles": "Cerchi asimmetrici",
@@ -32,7 +34,7 @@ IT = {
     "The marker must be smaller than the square": "Il marker deve essere più piccolo del quadrato",
     "{dictionary} does not have enough markers for this board":
         "{dictionary} non ha abbastanza marker per questa board",
-    # core.py
+    # vision/samples.py, vision/calibration.py
     "X": "X",
     "Y": "Y",
     "Size": "Dimensione",
@@ -46,16 +48,9 @@ IT = {
     "At least 3 views are needed": "Servono almeno 3 viste",
     "Calibration does not converge: collect more varied views":
         "La calibrazione non converge: raccogli viste più varie",
-    "Cannot encode {path}": "Impossibile codificare {path}",
-    "Target: {pattern} {cols}x{rows}, side {side:g} mm":
-        "Target: {pattern} {cols}x{rows}, lato {side:g} mm",
-    "Model: {model}": "Modello: {model}",
-    "RMS reprojection error: {rms:.4f} px": "Errore di riproiezione RMS: {rms:.4f} px",
-    "Views used: {used}, rejected: {rejected}": "Viste usate: {used}, scartate: {rejected}",
-    "rejected": "scartata",
-    # sources.py
+    # vision/sources.py
     "Cannot open source {source}": "Impossibile aprire la sorgente {source}",
-    # rig.py
+    # storage/rig.py
     "To calibrate": "Da calibrare",
     "Needs recalibration": "Da ricalibrare",
     "Calibrated": "Calibrata",
@@ -67,12 +62,12 @@ IT = {
     "{path} is not a camera file (version {version})":
         "{path} non è un file di camere (versione {version})",
     "Camera “{name}” already exists": "La camera «{name}» esiste già",
-    # intrinsics_view.py
+    # ui/intrinsics_view.py
     "RMS reprojection": "RMS riproiezione",
     "Linearity error": "Errore di linearità",
     "Views used": "Viste usate",
     "Waiting for samples": "In attesa di campioni",
-    # rig_page.py
+    # ui/rig_page.py
     "Index (0, 1, ...) or RTSP/HTTP URL of the camera": "Indice camera (0, 1, ...), o URL RTSP/HTTP",
     "Name": "Nome",
     "Source": "Origine",
@@ -101,7 +96,7 @@ IT = {
     "Removal failed": "Rimozione fallita",
     "Export cameras": "Esporta camere",
     "Export failed": "Esportazione fallita",
-    # gui.py
+    # rest of ui/
     "Camera not available": "Camera non disponibile",
     "Error: {error}": "Errore: {error}",
     "Opening the camera…": "Apertura della camera…",

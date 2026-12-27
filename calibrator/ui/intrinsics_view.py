@@ -5,8 +5,8 @@ import math
 
 from PySide6 import QtCore, QtWidgets
 
-from . import core
-from .i18n import tr
+from ..i18n import tr
+from ..vision import calibration
 
 COEFFS = {
     "plumb_bob": ("k1", "k2", "p1", "p2", "k3"),
@@ -16,6 +16,7 @@ COEFFS = {
 
 
 def rms_color(rms: float) -> str:
+    """Green, orange or red according to the reprojection error."""
     return "#43a047" if rms < 0.5 else "#fb8c00" if rms < 1.0 else "#e53935"
 
 
@@ -34,6 +35,8 @@ def _value(caption: str) -> tuple[QtWidgets.QVBoxLayout, QtWidgets.QLabel]:
 
 
 class IntrinsicsView(QtWidgets.QGroupBox):
+    """Errors, camera matrix and distortion coefficients."""
+
     def __init__(self):
         super().__init__(tr("Intrinsics"))
         layout = QtWidgets.QVBoxLayout(self)
@@ -75,7 +78,7 @@ class IntrinsicsView(QtWidgets.QGroupBox):
     def set_state(self, text: str):
         self.state.setText(text)
 
-    def set_values(self, calib: core.Calibration, linear: float = math.nan, views: str = "—"):
+    def set_values(self, calib: calibration.Calibration, linear: float = math.nan, views: str = "—"):
         self.rms.setText(f"{calib.rms:.3f} px" if math.isfinite(calib.rms) else "—")
         self.rms.setStyleSheet(
             f"font-size:22px;font-weight:bold;color:{rms_color(calib.rms)};")

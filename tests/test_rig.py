@@ -5,7 +5,8 @@ Works on temporary files, without touching the configuration in `%LOCALAPPDATA%`
 import numpy as np
 import pytest
 
-from calibrator import core, rig, settings
+from calibrator.storage import camera_info, rig, settings
+from calibrator.vision import calibration
 
 
 def test_put_and_remove_camera(tmp_path):
@@ -94,7 +95,17 @@ def test_settings_and_stored_calibration(tmp_path):
     path.write_text(":\n-[", encoding="utf-8")
     assert settings.load(path) == {}
 
-    calib = core.Calibration("plumb_bob", (640, 480), np.eye(3) * 500, np.zeros(5), 0.2, [], [])
-    back = core.from_camera_info({**core.camera_info(calib, "a"), "rms": 0.2})
+    calib = calibration.Calibration("plumb_bob", (640, 480), np.eye(3) * 500, np.zeros(5), 0.2, [], [])
+    back = camera_info.from_camera_info({**camera_info.camera_info(calib, "a"), "rms": 0.2})
     assert back.image_size == (640, 480) and back.rms == 0.2
     assert np.array_equal(back.K, calib.K) and np.array_equal(back.D, calib.D)
+
+
+def test_camera_info_format():
+    """A calibration is converted to the ROS camera_info fields, with matrices of the right size."""
+    calib = calibration.Calibration("plumb_bob", (640, 480), np.eye(3) * 500, np.zeros(5), 0.2, [], [])
+    info = camera_info.camera_info(calib, "cam")
+    assert info["distortion_model"] == "plumb_bob" and info["camera_name"] == "cam"
+    assert len(info["camera_matrix"]["data"]) == 9
+    assert len(info["distortion_coefficients"]["data"]) == 5
+    assert len(info["projection_matrix"]["data"]) == 12

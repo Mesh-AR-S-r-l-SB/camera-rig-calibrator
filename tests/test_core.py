@@ -6,8 +6,9 @@ import cv2
 import numpy as np
 import pytest
 
-from calibrator import core
-from calibrator.board import Board, Detection, Detector
+from calibrator.vision import calibration
+from calibrator.vision import samples as samples_mod
+from calibrator.vision.board import Board, Detection, Detector
 
 SIZE = (1280, 960)
 K_TRUE = np.array([[900.0, 0, 640], [0, 900, 480], [0, 0, 1]])
@@ -38,8 +39,8 @@ def make_views(board, fisheye, n=30, seed=0):
                 or (pts[:, 0, 1] < 0).any() or (pts[:, 0, 1] >= SIZE[1]).any():
             continue
         det = Detection(pts, np.arange(len(obj)))
-        params = core.view_params(board, det, SIZE)
-        samples.append(core.Sample(det, params, np.zeros(SIZE[::-1], np.uint8)))
+        params = samples_mod.view_params(board, det, SIZE)
+        samples.append(samples_mod.Sample(det, params, np.zeros(SIZE[::-1], np.uint8)))
     return samples
 
 
@@ -50,11 +51,11 @@ def test_calibration_recovers_intrinsics(model, fisheye, dist):
     """From simulated views of a known camera, calibration recovers focal length and optical centre (within 5 px) with RMS below 0.5 px. Repeated for the three distortion models."""
     board = Board("chessboard", 9, 6, 0.03)
     samples = make_views(board, fisheye)
-    calib = core.calibrate(board, samples, SIZE, model)
+    calib = calibration.calibrate(board, samples, SIZE, model)
     assert calib.rms < 0.5
     assert abs(calib.K[0, 0] - 900) < 5 and abs(calib.K[1, 1] - 900) < 5
     assert abs(calib.K[0, 2] - 640) < 5 and abs(calib.K[1, 2] - 480) < 5
-    err = core.linear_error(board, samples[0].detection, calib)
+    err = calibration.linear_error(board, samples[0].detection, calib)
     assert err is not None and err < 0.5
 
 
@@ -62,7 +63,7 @@ def test_sample_db_diversity_and_progress():
     """Sample collection drops duplicate poses (when the filter is on), keeps progress between 0 and 1 and rejects images of a different resolution."""
     board = Board("chessboard", 9, 6, 0.03)
     samples = make_views(board, False, n=60)
-    db = core.SampleDB()
+    db = samples_mod.SampleDB()
     gray = np.zeros(SIZE[::-1], np.uint8)
     assert db.add(board, samples[0].detection, gray)
     assert not db.add(board, samples[0].detection, gray)  # duplicate
@@ -81,7 +82,7 @@ def test_outlier_rejected():
     samples = make_views(board, False, n=25)
     bad = samples[3].detection.corners
     bad[:, 0, 0] += np.random.default_rng(1).normal(0, 15, len(bad)).astype(np.float32)
-    calib = core.calibrate(board, samples, SIZE, "plumb_bob", reject_outliers=True)
+    calib = calibration.calibrate(board, samples, SIZE, "plumb_bob", reject_outliers=True)
     assert 3 in calib.rejected
     assert calib.rms < 0.5
 
@@ -105,18 +106,3 @@ def test_detect_charuco():
     img = board.cv_charuco().generateImage((700, 500), marginSize=20)
     det = Detector(board).detect(img)
     assert det is not None and len(det.ids) == 24
-
-
-def test_save_results(tmp_path):
-    """Saving writes `ost.yaml` (ROS format, with matrices of the right size), `opencv.yaml` and the sample images."""
-    import yaml
-    board = Board("chessboard", 9, 6, 0.03)
-    samples = make_views(board, False, n=12)
-    calib = core.calibrate(board, samples, SIZE, "plumb_bob")
-    out = core.save_results(tmp_path, calib, board, samples, "cam")
-    info = yaml.safe_load((out / "ost.yaml").read_text())
-    assert info["distortion_model"] == "plumb_bob"
-    assert len(info["camera_matrix"]["data"]) == 9
-    assert len(info["distortion_coefficients"]["data"]) == 5
-    assert len(info["projection_matrix"]["data"]) == 12
-    assert (out / "opencv.yaml").exists() and (out / "images" / "sample_000.png").exists()

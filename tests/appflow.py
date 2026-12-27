@@ -10,7 +10,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from calibrator import rig, settings
+from calibrator.storage import rig, settings
 
 SIZE = (640, 480)
 K_TRUE = np.array([[550.0, 0, 320], [0, 550, 240], [0, 0, 1]])

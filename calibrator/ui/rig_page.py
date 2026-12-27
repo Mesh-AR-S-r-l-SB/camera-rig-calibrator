@@ -5,8 +5,10 @@ from pathlib import Path
 
 from PySide6 import QtCore, QtWidgets
 
-from . import i18n, rig, theme
-from .i18n import tr
+from .. import i18n
+from ..i18n import tr
+from ..storage import rig
+from . import theme
 
 
 def resolution_spins(width: int, height: int):
@@ -81,6 +83,8 @@ class CameraDialog(QtWidgets.QDialog):
 
 
 class RigPage(QtWidgets.QWidget):
+    """List of the cameras, with the actions to manage them."""
+
     calibrate_requested = QtCore.Signal(str, dict)
     about_requested = QtCore.Signal()
     language_requested = QtCore.Signal(str)

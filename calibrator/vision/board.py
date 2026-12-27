@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from .i18n import tr
+from ..i18n import tr
 
 PATTERNS = {
     "chessboard": "Chessboard",
@@ -66,11 +66,15 @@ class Board:
 
 @dataclass
 class Detection:
+    """Points of the target found in an image."""
+
     corners: np.ndarray  # (N,1,2) float32, pixels
     ids: np.ndarray      # (N,) indices into Board.object_points()
 
 
 class Detector:
+    """Finds a given target in grayscale images."""
+
     MIN_CHARUCO = 8
 
     def __init__(self, board: Board):

@@ -33,9 +33,14 @@ def _check(report: dict):
     import numpy as np
     from PySide6 import QtCore, QtGui, QtSvg, QtWidgets
 
-    from . import core, gui, rig, theme
-    from .board import PATTERNS, Board, Detector, board_svg
+    from . import app as application
+    from . import resources
     from .i18n import tr
+    from .storage import rig
+    from .ui import theme
+    from .ui.about import LicensesDialog
+    from .vision import calibration
+    from .vision.board import PATTERNS, Board, Detector, board_svg
 
     def expect(condition, name: str):
         report["passed" if condition else "errors"].append(name)
@@ -51,7 +56,7 @@ def _check(report: dict):
     if "cv2" in os.environ.get("QT_QPA_PLATFORM_PLUGIN_PATH", ""):
         del os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"]
 
-    app = gui.create_app()
+    app = application.create_app()
 
     def wait(condition, what: str):
         end = time.monotonic() + TIMEOUT
@@ -64,19 +69,20 @@ def _check(report: dict):
     # From the camera list to the saved calibration
     window = app.window
     table = window.rig_page.table
+    page = window.calib_page
     expect(table.rowCount() == 1, "camera file read")
     table.selectRow(0)
     table.cellDoubleClicked.emit(0, 0)
-    wait(lambda: window.worker is None and window.calib_thread is None, "capture of the video")
-    samples, board, size = list(window.db.samples), window.board, window.db.image_size
+    wait(lambda: page.worker is None and page.calib_thread is None, "capture of the video")
+    samples, board, size = list(page.db.samples), page.board, page.db.image_size
     expect(samples, "samples captured from the video")
-    expect(window.save_btn.isEnabled(), "coverage complete and SAVE enabled")
-    window.save_btn.click()
+    expect(page.save_btn.isEnabled(), "coverage complete and SAVE enabled")
+    page.save_btn.click()
     name, entry = next(iter(rig.load(window.rig_page.path)["cameras"].items()))
     expect("camera_matrix" in entry, "calibration saved")
 
-    for model in core.MODELS:
-        expect(core.calibrate(board, samples, size, model).rms < 1.0, f"model {model}")
+    for model in calibration.MODELS:
+        expect(calibration.calibrate(board, samples, size, model).rms < 1.0, f"model {model}")
 
     # Printable targets: generated, drawn by Qt and detected again
     for pattern in PATTERNS:
@@ -95,16 +101,16 @@ def _check(report: dict):
         expect(Detector(target).detect(gray) is not None, f"target {pattern}")
 
     # Bundled files
-    expect(not gui.app_icon().pixmap(32, 32).isNull(), "application icon")
-    expect(not QtGui.QPixmap(gui.resource_path("logo.png")).isNull(), "logo")
-    logo = theme.company_logo(gui.resource_path("mesh-ar.svg"), 22).pixmap()
+    expect(not resources.app_icon().pixmap(32, 32).isNull(), "application icon")
+    expect(not QtGui.QPixmap(resources.resource_path("logo.png")).isNull(), "logo")
+    logo = theme.company_logo(resources.resource_path("mesh-ar.svg"), 22).pixmap()
     expect(logo.width() > 1, "company logo")
     for code in theme.FLAGS:
         expect(not theme.flag(code).pixmap(theme.FLAG_SIZE).isNull(), f"flag {code}")
     def read_licences():
         dialog = app.activeModalWidget()
-        expect(isinstance(dialog, gui.LicensesDialog), "Licences window")
-        if not isinstance(dialog, gui.LicensesDialog):
+        expect(isinstance(dialog, LicensesDialog), "Licences window")
+        if not isinstance(dialog, LicensesDialog):
             return
         for row, path in enumerate(dialog.files):
             dialog.list.setCurrentRow(row)
@@ -125,11 +131,11 @@ def _check(report: dict):
         dialog.accept()
 
     QtCore.QTimer.singleShot(500, use_about)
-    window._about()
+    window.about()
 
     # Language change rebuilds the window and loads Qt's own translation
-    window._change_language("en")
+    window.change_language("en")
     window = app.window
-    window._change_language("it")
+    window.change_language("it")
     expect(not app.translator.isEmpty(), "Qt translation")
     app.window.close()

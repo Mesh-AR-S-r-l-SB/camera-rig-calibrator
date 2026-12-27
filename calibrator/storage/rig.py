@@ -13,12 +13,13 @@ from pathlib import Path
 
 import yaml
 
-from .i18n import tr
+from ..i18n import tr
 
 VERSION = 1
 
 
 def default_path() -> Path:
+    """The camera file of the current user."""
     base = os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share"
     return Path(base) / "Mesh AR" / "cameras.yaml"
 
@@ -104,6 +105,7 @@ def load(path: Path) -> dict:
 
 
 def save(path: Path, data: dict):
+    """Writes the whole file, creating the folder if needed."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(yaml.safe_dump(data, sort_keys=False, default_flow_style=None,
@@ -132,6 +134,7 @@ def put_camera(path: Path, name: str, entry: dict, old: str | None = None):
 
 
 def remove_camera(path: Path, name: str):
+    """Removes a camera; does nothing if it is not there."""
     data = load(path)
     if data["cameras"].pop(name, None) is not None:
         save(path, data)

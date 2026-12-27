@@ -9,6 +9,7 @@ from . import rig
 
 
 def default_path() -> Path:
+    """The settings file, next to the camera file."""
     return rig.default_path().with_name("calibrator.yaml")
 
 
@@ -22,4 +23,5 @@ def load(path: Path) -> dict:
 
 
 def save(path: Path, data: dict):
+    """Replaces the stored settings with `data`."""
     rig.save(path, data)

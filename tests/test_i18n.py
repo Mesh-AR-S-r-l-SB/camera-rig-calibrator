@@ -3,15 +3,16 @@ import ast
 import string
 from pathlib import Path
 
-from calibrator import board, core, i18n
+from calibrator import i18n
+from calibrator.vision import board, calibration, samples
 
 SOURCES = Path(__file__).parent.parent / "calibrator"
 
 
 def interface_strings():
     """Every literal passed to tr(), plus the constants translated where they are shown."""
-    found = {*board.PATTERNS.values(), *core.MODELS.values(), *core.PARAM_NAMES}
-    for path in SOURCES.glob("*.py"):
+    found = {*board.PATTERNS.values(), *calibration.MODELS.values(), *samples.PARAM_NAMES}
+    for path in SOURCES.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if (isinstance(node, ast.Call) and getattr(node.func, "id", "") == "tr"
                     and node.args and isinstance(node.args[0], ast.Constant)):

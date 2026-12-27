@@ -18,7 +18,7 @@ Requires Python 3.11.
 
 ```
 py -3.11 -m venv .venv
-.venv\Scripts\pip install -r requirements.txt -c constraints.txt
+.venv\Scripts\pip install -e . -c constraints.txt
 .venv\Scripts\python main.py
 ```
 
@@ -36,7 +36,7 @@ Cameras and calibrations are stored in `%LOCALAPPDATA%\Mesh AR\cameras.yaml`, in
 ## Development
 
 ```
-.venv\Scripts\pip install pytest -c constraints.txt
+.venv\Scripts\pip install -e ".[dev]" -c constraints.txt
 .venv\Scripts\python -m pytest tests
 ```
 
@@ -50,19 +50,17 @@ The executable has its own tests, to run after building it:
 
 They run `dist\IntrinsicsCalibrator.exe` (or the file in `IC_EXE`) through the whole flow, from a video of the target to the saved calibration, using the hidden option `--self-test report.json` and a temporary configuration folder.
 
-| File in `calibrator/` | Content |
+| In `calibrator/` | Content |
 |---|---|
-| `core.py` | samples, calibration, saving |
-| `board.py` | targets and detection |
-| `sources.py` | cameras and network streams |
-| `rig.py` | camera file |
-| `settings.py` | saved parameters |
-| `gui.py` | main window and calibration page |
-| `rig_page.py` | camera list |
-| `intrinsics_view.py` | intrinsics panel |
-| `theme.py` | colours and logo |
+| `vision/` | targets and detection, samples, calibration, image sources |
+| `storage/` | camera file, saved parameters, ROS `camera_info` format |
+| `ui/` | main window, rig page, calibration page and their widgets |
+| `app.py` | creation and start of the application |
+| `resources.py` | application identity and bundled files |
 | `i18n.py` | interface translations |
 | `selftest.py` | end-to-end check behind `--self-test` |
+
+Dependencies are declared in `pyproject.toml`; `constraints.txt` pins the versions used by CI and by releases.
 
 Interface strings are written in English and wrapped in `tr()`; add the Italian text to `i18n.py`. A test fails if one is missing.
 
@@ -71,14 +69,14 @@ Interface strings are written in English and wrapped in `tr()`; add the Italian 
 Single-file executable (Windows):
 
 ```
-.venv\Scripts\pip install pyinstaller -c constraints.txt
+.venv\Scripts\pip install -e ".[build]" -c constraints.txt
 .venv\Scripts\python -m PyInstaller --clean --noconfirm IntrinsicsCalibrator.spec
 ```
 
 The result is `dist\IntrinsicsCalibrator.exe`, plus `dist\licenses.zip`.
 
 The workflows in `.github/workflows/` work both on GitHub and on a self-hosted server:
-- `ci.yaml`: job `test` (pytest) on pushes and pull requests; it does not build the executable. On the self-hosted server, pushes to `main` also regenerate and commit `tests/README.md`.
+- `ci.yaml`: job `test` (pytest) on pushes and pull requests; it does not build the executable. On the self-hosted server, pushes to `main` also regenerate and commit `tests/README.md`. On pushes to `main`, once the tests pass, job `wiki` rewrites the code documentation in the wiki from the docstrings, with `.github/wiki.py`; the wiki must have a first page, created once from the web interface.
 - `release.yaml`: on `v*` tags it tests, builds, tests the executable and publishes the release; only the latest release is kept. On the self-hosted server it uses the `PACKAGE_TOKEN` secret (write:repository), falling back to the job token.
 
 ## Licence

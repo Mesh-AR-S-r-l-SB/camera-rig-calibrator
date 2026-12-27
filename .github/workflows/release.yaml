@@ -29,7 +29,7 @@ jobs:
           & $python -m venv .venv
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - run: .venv/Scripts/python --version
-      - run: .venv/Scripts/python -m pip install -r requirements.txt pyinstaller pytest -c constraints.txt
+      - run: .venv/Scripts/python -m pip install -e ".[dev,build]" -c constraints.txt
       - name: Test
         run: .venv/Scripts/python -m pytest tests
         env:

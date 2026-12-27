@@ -6,10 +6,12 @@ import sys
 import cv2
 import numpy as np
 
-from .i18n import tr
+from ..i18n import tr
 
 
 class CameraSource:
+    """A webcam (by index) or a network stream (by URL)."""
+
     def __init__(self, spec: str | int, width: int = 0, height: int = 0):
         if isinstance(spec, str) and not spec.isdigit():
             self.cap = cv2.VideoCapture(spec)  # RTSP/HTTP URL
