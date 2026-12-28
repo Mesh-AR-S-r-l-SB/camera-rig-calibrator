@@ -1,17 +1,17 @@
 # UTF-8
 VSVersionInfo(
-  ffi=FixedFileInfo(filevers=(2, 2, 0, 0), prodvers=(2, 2, 0, 0), mask=0x3f, flags=0x0,
+  ffi=FixedFileInfo(filevers=(2, 2, 1, 0), prodvers=(2, 2, 1, 0), mask=0x3f, flags=0x0,
                     OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
       StringStruct('CompanyName', 'Mesh AR S.r.l. SB'),
       StringStruct('FileDescription', 'Camera Rig Calibrator'),
-      StringStruct('FileVersion', '2.2.0.0'),
+      StringStruct('FileVersion', '2.2.1.0'),
       StringStruct('InternalName', 'CameraRigCalibrator'),
       StringStruct('LegalCopyright', 'Copyright (c) 2026 Mesh AR S.r.l. SB - mesh-ar.dev'),
       StringStruct('OriginalFilename', 'CameraRigCalibrator.exe'),
       StringStruct('ProductName', 'Camera Rig Calibrator - Mesh AR'),
-      StringStruct('ProductVersion', '2.2.0.0')])]),
+      StringStruct('ProductVersion', '2.2.1.0')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
 )
