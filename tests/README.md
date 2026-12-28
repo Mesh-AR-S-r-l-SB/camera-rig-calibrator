@@ -35,9 +35,9 @@ Legend: ✅ passed · ⏭️ skipped · ❔ not run · ❌ failed · 💥 error
 
 | Status | What it checks | Test |
 |:-:|---|---|
-| ✅ | Each part of the application imports only the ones below it: files and computer vision do not know each other, and neither knows the interface. | [`test_dependencies_go_one_way`](test_architecture.py#L39) |
-| ✅ | Computer vision and the calibration sessions do not use Qt. | [`test_calibration_logic_has_no_interface_code`](test_architecture.py#L46) |
-| ✅ | Every class and every public function, method and field of the code is in the class diagrams, which show nothing that no longer exists. | [`test_diagrams_cover_all_the_code`](test_architecture.py#L91) |
+| ✅ | Each part of the application imports only the ones below it: files and computer vision do not know each other, and neither knows the interface. | [`test_dependencies_go_one_way`](test_architecture.py#L40) |
+| ✅ | Computer vision and the calibration sessions do not use Qt. | [`test_calibration_logic_has_no_interface_code`](test_architecture.py#L47) |
+| ✅ | Every class and every public function, method and field of the code is in the class diagrams, which show nothing that no longer exists. | [`test_diagrams_cover_all_the_code`](test_architecture.py#L92) |
 
 ## test_core.py
 
