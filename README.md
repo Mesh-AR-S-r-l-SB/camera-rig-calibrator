@@ -40,6 +40,15 @@ py -3.11 -m venv .venv
 .venv\Scripts\python main.py
 ```
 
+## Installing in another project
+
+```
+pip install "git+https://github.com/Mesh-AR-S-r-l-SB/camera-rig-calibrator@<tag>"
+camera-rig-calibrator
+```
+
+`python -m calibrator` does the same. The package needs `opencv-contrib-python`: do not install another OpenCV package in the same environment.
+
 ## Usage
 
 **Full instructions: [user manual](docs/user-manual.md).**
@@ -71,6 +80,7 @@ They run `dist\CameraRigCalibrator.exe` (or the file in `IC_EXE`) through the wh
 
 | In `calibrator/` | Content |
 |---|---|
+| `__main__.py` | command line start |
 | `app.py` | start of the application and choice of the language |
 | `ui/` | main window, rig page and its 3D view, calibration pages and their widgets |
 | `session.py` | what the two calibrations share: cameras, target, samples and jobs |

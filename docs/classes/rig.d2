@@ -6,6 +6,12 @@ direction: down
 
 app: {
   tooltip: "Start of the application, and what its modules share"
+  launch: "__main__ «module»" {
+    tooltip: "Command line start: opens the application or runs the self-test"
+    shape: class
+    class: plain
+    "+main()": int
+  }
   selftest: "selftest «module»" {
     tooltip: "Drives the real window from a video of the target to the saved calibration"
     shape: class
@@ -133,6 +139,10 @@ session: {
   }
 }
 
+app.launch -> app.Application: {
+  class: creates
+}
+app.launch -> app.selftest: run
 app.selftest -> app.Application: {
   class: creates
 }

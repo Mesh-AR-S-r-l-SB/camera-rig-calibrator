@@ -21,8 +21,8 @@ def dist_file(dist, filename):
 
 
 for dist, filename, target in (
-        ("opencv-python", "LICENSE.txt", "opencv-LICENSE.txt"),
-        ("opencv-python", "LICENSE-3RD-PARTY.txt", "opencv-LICENSE-3RD-PARTY.txt"),
+        ("opencv-contrib-python", "LICENSE.txt", "opencv-LICENSE.txt"),
+        ("opencv-contrib-python", "LICENSE-3RD-PARTY.txt", "opencv-LICENSE-3RD-PARTY.txt"),
         ("numpy", "LICENSE.txt", "numpy-LICENSE.txt"),
         ("PyYAML", "LICENSE", "pyyaml-LICENSE.txt")):
     shutil.copy(dist_file(dist, filename), os.path.join(LICENSES, target))
@@ -30,7 +30,7 @@ shutil.copy(os.path.join(sys.base_prefix, "LICENSE.txt"),
             os.path.join(LICENSES, "python-LICENSE.txt"))
 with open(os.path.join(LICENSES, "VERSIONS.txt"), "w", encoding="utf-8") as f:
     f.write(f"Python {sys.version.split()[0]}\n")
-    for dist in ("PySide6", "shiboken6", "opencv-python", "numpy", "PyYAML", "pyinstaller"):
+    for dist in ("PySide6", "shiboken6", "opencv-contrib-python", "numpy", "PyYAML", "pyinstaller"):
         f.write(f"{dist} {metadata.version(dist)}\n")
 shutil.make_archive(os.path.join(DISTPATH, "licenses"), "zip", LICENSES)
 
@@ -46,8 +46,8 @@ a = Analysis(
     ["main.py"],
     pathex=[],
     binaries=[],
-    datas=[("assets/logo.png", "assets"), ("assets/icon.ico", "assets"),
-           ("assets/mesh-ar.svg", "assets"), (LICENSES, "licenses")],
+    datas=[("calibrator/assets/logo.png", "assets"), ("calibrator/assets/icon.ico", "assets"),
+           ("calibrator/assets/mesh-ar.svg", "assets"), (LICENSES, "licenses")],
     hiddenimports=[],
     hookspath=[],
     runtime_hooks=[],
@@ -75,6 +75,6 @@ exe = EXE(
     upx=False,
     runtime_tmpdir=None,
     console=False,
-    icon="assets/icon.ico",
+    icon="calibrator/assets/icon.ico",
     version="version_info.txt",
 )

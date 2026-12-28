@@ -7,8 +7,9 @@ ROOT = Path(__file__).parent.parent
 PACKAGE = ROOT / "calibrator"
 DIAGRAMS = ROOT / "docs" / "classes"
 
-# What each part may import from the others. Nothing imports `app` but the self-test.
+# What each part may import from the others. Nothing imports `app` but the self-test and the start.
 ALLOWED = {
+    "__main__": {"app", "selftest"},
     "models": set(),
     "resources": set(),
     "i18n": {"models"},

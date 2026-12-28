@@ -7,9 +7,9 @@ The project's Apache 2.0 licence (LICENSE file) does not apply to these componen
 |---|---|---|---|
 | Qt 6 (Core, Gui, Widgets, Svg and their plugins) | LGPL-3.0 | LGPL-3.0.txt, GPL-3.0.txt | https://download.qt.io/official_releases/qt/ |
 | PySide6 and Shiboken6 | LGPL-3.0 | LGPL-3.0.txt, GPL-3.0.txt | https://code.qt.io/cgit/pyside/pyside-setup.git/ |
-| FFmpeg (bundled in opencv-python) | LGPL-2.1 | LGPL-2.1.txt, opencv-LICENSE-3RD-PARTY.txt | https://github.com/opencv/opencv_3rdparty |
-| OpenCV | Apache-2.0 | opencv-LICENSE-3RD-PARTY.txt | https://github.com/opencv/opencv |
-| opencv-python | MIT | opencv-LICENSE.txt | https://github.com/opencv/opencv-python |
+| FFmpeg (bundled in opencv-contrib-python) | LGPL-2.1 | LGPL-2.1.txt, opencv-LICENSE-3RD-PARTY.txt | https://github.com/opencv/opencv_3rdparty |
+| OpenCV, with the contrib modules | Apache-2.0 | opencv-LICENSE-3RD-PARTY.txt | https://github.com/opencv/opencv |
+| opencv-contrib-python | MIT | opencv-LICENSE.txt | https://github.com/opencv/opencv-python |
 | NumPy (with OpenBLAS and bundled libraries) | BSD-3-Clause and others | numpy-LICENSE.txt | https://github.com/numpy/numpy |
 | PyYAML | MIT | pyyaml-LICENSE.txt | https://github.com/yaml/pyyaml |
 | Python and bundled libraries | PSF-2.0 and others | python-LICENSE.txt | https://www.python.org/downloads/source/ |
