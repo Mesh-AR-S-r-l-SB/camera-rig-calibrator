@@ -5,16 +5,26 @@
 [![license](https://img.shields.io/github/license/Mesh-AR-S-r-l-SB/camera-rig-calibrator)](LICENSE)
 ![python](https://img.shields.io/badge/python-3.11-blue)
 
-**Guided** calibration of cameras and multi-camera rigs: the application tells you what to do next and takes the
-pictures by itself.
+**Calibrate a camera, or a whole rig, by just moving a printed target in front of it.** The application tells you
+what to do next, takes the pictures by itself and shows the result while you work.
 
-- Live messages: target not detected, hold still, move or tilt it.
-- Automatic capture when the target is still and its pose is new; no key to press for each picture.
-- Progress at a glance: coverage bars and green areas for each camera, views collected for each camera of the rig.
-- The result is updated while you work, and the rig is shown in 3D.
+- **No key to press for each picture.** Hold the target still and it is captured, so one person can do it alone.
+- **You always know what to do.** Live messages say if the target is not seen, to hold still, to move or tilt it.
+- **You always know how much is left.** Coverage bars and green areas for a camera; views collected for each camera of a rig.
+- **No wasted pictures.** Moving targets and poses already taken are skipped, and bad views are left out of the result.
+- **No scripts, no folders of images, no files to edit.** Cameras are added in the window, webcams or RTSP/HTTP streams.
+- **No installation.** On Windows it is a single executable.
+- **Target included.** Create it in the application and print it at true size.
+- **Check the rig at a glance.** A 3D view shows where the cameras are.
 
-A graphical tool (PySide6 + OpenCV) for intrinsic calibration, modelled on ROS `camera_calibration`, and for the
-extrinsic calibration of a rig of cameras. The interface is available in English and Italian.
+## From zero to a calibrated rig
+
+1. **Add** the cameras and **print** a target.
+2. **Double-click** each camera and move the target until the four bars are full, then **SAVE**.
+3. Press **Calibrate**, set the origin where you want it, and show the target to the cameras until each has 10 views, then **SAVE**.
+
+The result is one file with all the cameras, in the ROS `camera_info` format. The application is modelled on ROS
+`camera_calibration`, without needing ROS, and is available in English and Italian.
 
 ## Download
 
