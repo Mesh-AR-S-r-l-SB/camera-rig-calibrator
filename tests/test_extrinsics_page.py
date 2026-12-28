@@ -32,6 +32,7 @@ class Scene:
             side, side, side, side, cv2.BORDER_CONSTANT, value=255)
         self.scale = SQUARE / side
         self.rng = np.random.default_rng(0)
+        self.visible = True
         self.move()
 
     def move(self):
@@ -49,6 +50,8 @@ class Scene:
                 return
 
     def image(self, source):
+        if not self.visible:
+            return np.full((SIZE[1], SIZE[0], 3), 90, np.uint8)
         R, t = self.pose
         H = K @ np.column_stack([R[:, 0], R[:, 1], t - [BASELINES[source], 0, 0]]) \
             @ np.diag([self.scale, self.scale, 1])
@@ -109,7 +112,11 @@ def test_full_flow(app, tmp_path, monkeypatch):
     R, t = scene.pose  # of the sheet, whose first inner corner is two squares in
     while not page.save_btn.isEnabled():
         count = len(page.session.views)
+        scene.visible = True
         wait(lambda: len(page.session.views) > count or page.save_btn.isEnabled())
+        # Out of sight meanwhile: left still, it would be taken again and again, and on a slow machine
+        # a new calibration would start before the previous one ends
+        scene.visible = False
         wait(lambda: page.calib_thread is None)
         assert count < 60
         scene.move()
